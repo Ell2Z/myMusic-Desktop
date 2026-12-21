@@ -26,6 +26,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
+      # Validate the Windows desktop build, including playback fallback changes.
       - name: Check out source
         uses: actions/checkout@v7
 
