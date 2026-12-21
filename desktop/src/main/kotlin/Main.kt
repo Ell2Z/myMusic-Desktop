@@ -29,6 +29,7 @@ import kotlinx.coroutines.delay
 
 @Composable
 private fun MusicHome() {
+    var activeTab by remember { mutableStateOf("discover") }
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<DesktopProviderSearchResult>>(emptyList()) }
     var recommendedGroups by remember { mutableStateOf<List<DesktopMusicRepository.DesktopProviderPlaylists>>(emptyList()) }
@@ -47,11 +48,12 @@ private fun MusicHome() {
     var playback by remember { mutableStateOf(DesktopAudioPlayer.Snapshot(false, 0, 0, null)) }
     var seekPosition by remember { mutableFloatStateOf(0f) }
     DisposableEffect(audioPlayer) { onDispose { audioPlayer.close() } }
-    LaunchedEffect(repository) {
+    suspend fun loadRecommendations() {
         loadingRecommendations = true
         try { recommendedGroups = repository.recommendedPlaylists() }
         finally { loadingRecommendations = false }
     }
+    LaunchedEffect(repository) { loadRecommendations() }
     LaunchedEffect(audioPlayer) { while (true) { playback = audioPlayer.snapshot(); if (playback.durationMs > 0) seekPosition = playback.positionMs.toFloat(); delay(500) } }
     suspend fun playQueueSong(index: Int, songs: List<com.github.mytv.music.data.Song>) {
         if (index !in songs.indices) { status = "播放队列已结束"; return }
@@ -99,11 +101,11 @@ private fun MusicHome() {
                     ) {
                         Text("myMusic", style = MaterialTheme.typography.headlineMedium)
                         Text("桌面版 · 业务迁移中", style = MaterialTheme.typography.bodyMedium)
-                        Text("发现 · 推荐歌单", style = MaterialTheme.typography.titleMedium)
-                        Text("搜索")
-                        Text("我的音乐")
+                        Button(onClick = { activeTab = "discover" }, modifier = Modifier.fillMaxWidth()) { Text("发现 · 推荐歌单") }
+                        Button(onClick = { activeTab = "search" }, modifier = Modifier.fillMaxWidth()) { Text("搜索") }
+                        Button(onClick = { activeTab = "queue" }, modifier = Modifier.fillMaxWidth()) { Text("播放队列") }
                         Spacer(Modifier.weight(1f))
-                        Text("Windows / macOS")
+                        Text("Windows 桌面版")
                     }
                 }
 
@@ -111,11 +113,15 @@ private fun MusicHome() {
                     modifier = Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
-                    Text("音乐，随时开始", style = MaterialTheme.typography.headlineLarge)
-                    Text("已接入网易云、QQ、酷我、5sing、Jamendo 与 Bilibili 搜索和播放；发现页展示音源推荐歌单，歌单可直接加入播放队列。", style = MaterialTheme.typography.bodyLarge)
+                    Text(when (activeTab) { "discover" -> "发现音乐"; "search" -> "搜索音乐"; else -> "播放队列" }, style = MaterialTheme.typography.headlineLarge)
+                    Text("网易云、QQ、酷我、5sing、Jamendo 与 Bilibili 多音源聚合。", style = MaterialTheme.typography.bodyLarge)
+                    if (activeTab == "discover") {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text("发现 · 推荐歌单", style = MaterialTheme.typography.titleLarge)
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("推荐歌单", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                                Button(enabled = !loadingRecommendations, onClick = { scope.launch { loadRecommendations() } }) { Text(if (loadingRecommendations) "刷新中…" else "刷新") }
+                            }
                             if (loadingRecommendations) Text("正在加载各音源推荐歌单…")
                             if (!loadingRecommendations && recommendedGroups.isEmpty()) Text("当前音源暂未返回推荐歌单。")
                             recommendedGroups.forEach { group ->
@@ -160,6 +166,8 @@ private fun MusicHome() {
                             }
                         }
                     }
+                    }
+                    if (activeTab == "search") {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(
@@ -228,6 +236,22 @@ private fun MusicHome() {
                                             scope.launch { playQueueSong(selectedIndex, candidates) }
                                         }) { Text("播放") }
                                         Text(song.source, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    }
+                    if (activeTab == "queue") {
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("播放队列 · ${queueSongs.size} 首", style = MaterialTheme.typography.titleLarge)
+                                if (queueSongs.isEmpty()) Text("队列还是空的。可以先从发现页或搜索结果开始播放。")
+                                queueSongs.forEachIndexed { index, song ->
+                                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text(if (index == queueIndex) "▶" else "${index + 1}.")
+                                        Column(modifier = Modifier.weight(1f)) { Text(song.title); Text(song.subtitle, style = MaterialTheme.typography.bodySmall) }
+                                        Button(onClick = { scope.launch { playQueueSong(index, queueSongs) } }) { Text("播放") }
                                     }
                                 }
                             }
