@@ -4,6 +4,10 @@ import com.github.mytv.music.data.ProviderInfo
 import com.github.mytv.music.data.Song
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /**
  * 网易云公开歌曲搜索。桌面第一阶段只迁移匿名搜索，不携带 Android 登录、
