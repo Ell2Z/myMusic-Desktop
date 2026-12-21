@@ -605,7 +605,7 @@ class BilibiliProvider : BaseNativeProvider(BILIBILI_INFO) {
             )
         }
 
-        val sessionId = NativeProviders.newSessionId(info.id)
+        val sessionId = "${info.id}:${java.util.UUID.randomUUID()}"
         val now = System.currentTimeMillis()
         pruneLoginSessions(now)
         loginSessions[sessionId] = BilibiliLoginSession(
