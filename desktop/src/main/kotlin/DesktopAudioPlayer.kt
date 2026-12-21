@@ -21,7 +21,7 @@ class DesktopAudioPlayer {
         }
     }
 
-    fun play(url: String, onError: ((String) -> Unit)? = null) {
+    fun play(url: String, onError: ((String) -> Unit)? = null, onEnded: (() -> Unit)? = null) {
         ensureToolkit()
         val playGeneration = generation.incrementAndGet()
         val errorReported = AtomicBoolean(false)
@@ -38,7 +38,13 @@ class DesktopAudioPlayer {
                 }
                 next.setOnPlaying { playing.set(true) }
                 next.setOnPaused { playing.set(false) }
-                next.setOnEndOfMedia { playing.set(false); position.set(duration.get()) }
+                next.setOnEndOfMedia {
+                    if (generation.get() == playGeneration) {
+                        playing.set(false)
+                        position.set(duration.get())
+                        onEnded?.invoke()
+                    }
+                }
                 next.setOnError {
                     reportPlaybackError(playGeneration, errorReported, next.error?.message ?: "媒体播放失败", onError)
                 }
