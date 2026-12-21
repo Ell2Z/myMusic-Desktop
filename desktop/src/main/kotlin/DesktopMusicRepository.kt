@@ -1,6 +1,8 @@
 import com.github.mytv.music.data.ProviderInfo
 import com.github.mytv.music.data.Song
 import com.github.mytv.music.data.native.JamendoProvider
+import com.github.mytv.music.data.native.NetEaseSearchProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -17,7 +19,10 @@ data class DesktopProviderSearchResult(
  * platform-specific playback and persistence are intentionally kept outside this layer.
  */
 class DesktopMusicRepository {
-    private val providers = listOf(JamendoProvider())
+    private val providers = listOf(
+        NetEaseSearchProvider(),
+        JamendoProvider(),
+    )
 
     suspend fun providers(): List<ProviderInfo> = providers.map { it.info }
 
@@ -30,6 +35,8 @@ class DesktopMusicRepository {
                         provider = provider.info,
                         songs = provider.searchSongs(cookie = "", keyword = keyword.trim())
                     )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (error: Exception) {
                     DesktopProviderSearchResult(
                         provider = provider.info,

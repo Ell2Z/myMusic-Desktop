@@ -64,7 +64,7 @@ private fun MusicHome() {
                 ) {
                     Text("音乐，随时开始", style = MaterialTheme.typography.headlineLarge)
                     Text(
-                        "第一阶段已接入上游原生音乐业务层：当前开放 Jamendo 搜索，后续逐步加入国内平台、聚合搜索与播放。",
+                        "已接入网易云音乐与 Jamendo，支持多音源并发搜索；登录与播放功能仍在迁移中。",
                         style = MaterialTheme.typography.bodyLarge
                     )
                     Card(
@@ -137,7 +137,7 @@ private fun MusicHome() {
                     }
                     Spacer(Modifier.weight(1f))
                     Text(
-                        "当前阶段：音乐源数据模型、HTTP 层、音质模型和 Jamendo 原生 Provider 已迁入；播放引擎尚未接入。",
+                        "当前阶段：网易云音乐、Jamendo 搜索与并发聚合已接入；登录、歌词和播放引擎尚未接入。",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
