@@ -31,6 +31,11 @@ import kotlinx.coroutines.delay
 private fun MusicHome() {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<DesktopProviderSearchResult>>(emptyList()) }
+    var recommendedGroups by remember { mutableStateOf<List<DesktopMusicRepository.DesktopProviderPlaylists>>(emptyList()) }
+    var loadingRecommendations by remember { mutableStateOf(false) }
+    var selectedPlaylist by remember { mutableStateOf<com.github.mytv.music.data.Playlist?>(null) }
+    var playlistTracks by remember { mutableStateOf<List<com.github.mytv.music.data.Song>>(emptyList()) }
+    var loadingPlaylist by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("输入歌曲、歌手或专辑名称开始搜索。") }
     val repository = remember { DesktopMusicRepository() }
@@ -42,6 +47,11 @@ private fun MusicHome() {
     var playback by remember { mutableStateOf(DesktopAudioPlayer.Snapshot(false, 0, 0, null)) }
     var seekPosition by remember { mutableFloatStateOf(0f) }
     DisposableEffect(audioPlayer) { onDispose { audioPlayer.close() } }
+    LaunchedEffect(repository) {
+        loadingRecommendations = true
+        try { recommendedGroups = repository.recommendedPlaylists() }
+        finally { loadingRecommendations = false }
+    }
     LaunchedEffect(audioPlayer) { while (true) { playback = audioPlayer.snapshot(); if (playback.durationMs > 0) seekPosition = playback.positionMs.toFloat(); delay(500) } }
     suspend fun playQueueSong(index: Int, songs: List<com.github.mytv.music.data.Song>) {
         if (index !in songs.indices) { status = "播放队列已结束"; return }
@@ -89,7 +99,7 @@ private fun MusicHome() {
                     ) {
                         Text("myMusic", style = MaterialTheme.typography.headlineMedium)
                         Text("桌面版 · 业务迁移中", style = MaterialTheme.typography.bodyMedium)
-                        Text("发现")
+                        Text("发现 · 推荐歌单", style = MaterialTheme.typography.titleMedium)
                         Text("搜索")
                         Text("我的音乐")
                         Spacer(Modifier.weight(1f))
@@ -102,10 +112,54 @@ private fun MusicHome() {
                     verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
                     Text("音乐，随时开始", style = MaterialTheme.typography.headlineLarge)
-                    Text(
-                        "已接入网易云、QQ、酷我、5sing 与 Jamendo 搜索，支持多音源并发聚合和基础播放。",
-                        style = MaterialTheme.typography.bodyLarge
-                    )
+                    Text("已接入网易云、QQ、酷我、5sing、Jamendo 与 Bilibili 搜索和播放；发现页展示音源推荐歌单，歌单可直接加入播放队列。", style = MaterialTheme.typography.bodyLarge)
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("发现 · 推荐歌单", style = MaterialTheme.typography.titleLarge)
+                            if (loadingRecommendations) Text("正在加载各音源推荐歌单…")
+                            if (!loadingRecommendations && recommendedGroups.isEmpty()) Text("当前音源暂未返回推荐歌单。")
+                            recommendedGroups.forEach { group ->
+                                Text("${group.provider.name} · ${group.playlists.size} 张歌单", style = MaterialTheme.typography.titleMedium)
+                                group.error?.let { Text("加载失败：$it", color = MaterialTheme.colorScheme.error) }
+                                group.playlists.forEach { playlist ->
+                                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(playlist.name, style = MaterialTheme.typography.bodyLarge)
+                                            Text(listOf(playlist.creator, if (playlist.trackCount > 0) "${playlist.trackCount} 首" else "", playlist.source).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                                        }
+                                        Button(enabled = !loadingPlaylist, onClick = {
+                                            scope.launch {
+                                                loadingPlaylist = true
+                                                selectedPlaylist = playlist
+                                                status = "正在加载歌单：${playlist.name}"
+                                                try { playlistTracks = repository.playlistSongs(playlist); status = "歌单已加载，共 ${playlistTracks.size} 首。" }
+                                                catch (error: Exception) { playlistTracks = emptyList(); status = "歌单加载失败：${error.message ?: error.javaClass.simpleName}" }
+                                                finally { loadingPlaylist = false }
+                                            }
+                                        }) { Text("打开") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (selectedPlaylist != null) {
+                        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("歌单：${selectedPlaylist!!.name}", style = MaterialTheme.typography.titleLarge)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(enabled = playlistTracks.isNotEmpty(), onClick = { scope.launch { playQueueSong(0, playlistTracks) } }) { Text("播放全部") }
+                                    Button(onClick = { selectedPlaylist = null; playlistTracks = emptyList() }) { Text("收起") }
+                                }
+                                playlistTracks.forEachIndexed { index, song ->
+                                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Text("${index + 1}.", style = MaterialTheme.typography.labelMedium)
+                                        Column(modifier = Modifier.weight(1f)) { Text(song.title); Text(song.subtitle, style = MaterialTheme.typography.bodySmall) }
+                                        Button(onClick = { scope.launch { playQueueSong(index, playlistTracks) } }) { Text("播放") }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(
