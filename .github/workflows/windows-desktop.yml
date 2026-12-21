@@ -31,13 +31,10 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v6
-        with:
-
       - name: Build Windows installers
         working-directory: desktop
-        run: gradle packageMsi packageExe --no-daemon
+        shell: pwsh
+        run: .\gradlew.bat packageMsi packageExe --no-daemon
 
       - name: Upload Windows installers
         uses: actions/upload-artifact@v7
