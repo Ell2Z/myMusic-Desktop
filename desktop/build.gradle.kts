@@ -1,0 +1,46 @@
+plugins {
+    kotlin("jvm") version "2.4.20"
+    id("org.jetbrains.compose") version "1.13.0"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.4.20"
+}
+
+group = "com.github.ell2z.mymusic"
+version = "0.1.0"
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+dependencies {
+    implementation(compose.desktop.currentOs)
+    implementation(compose.material3)
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+}
+
+kotlin {
+    jvmToolchain(21)
+}
+
+compose.desktop {
+    application {
+        mainClass = "MainKt"
+
+        nativeDistributions {
+            targetFormats(
+                org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi,
+                org.jetbrains.compose.desktop.application.dsl.TargetFormat.Exe
+            )
+            packageName = "myMusic"
+            packageVersion = "0.1.0"
+            description = "A desktop music client inspired by myMusic"
+            vendor = "Ell2Z"
+            windows {
+                menuGroup = "myMusic"
+                upgradeUuid = "9B8A3F52-5D4A-4E2B-8D9A-7B4F3E2C1A60"
+                perUserInstall = true
+                dirChooser = true
+            }
+        }
+    }
+}
