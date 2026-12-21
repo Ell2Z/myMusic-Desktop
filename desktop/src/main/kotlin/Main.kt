@@ -145,7 +145,26 @@ private fun MusicHome() {
                                                     val candidates = results.flatMap { it.songs }
                                                     val resolved = repository.resolvePlayableSong(song, candidates)
                                                     currentSong = resolved.song
-                                                    audioPlayer.play(resolved.url)
+                                                    val attemptedSources = mutableSetOf(song.source, resolved.song.source)
+                                                    fun attachPlayback(url: String, playingSong: com.github.mytv.music.data.Song) {
+                                                        audioPlayer.play(url) { playbackError ->
+                                                            scope.launch {
+                                                                status = "播放失败，正在尝试其他音源：" + playbackError
+                                                                try {
+                                                                    val fallback = repository.resolvePlayableSong(
+                                                                        playingSong, candidates, attemptedSources.toSet()
+                                                                    )
+                                                                    attemptedSources += fallback.song.source
+                                                                    currentSong = fallback.song
+                                                                    status = "已切换至 " + fallback.song.source + "，正在启动播放"
+                                                                    attachPlayback(fallback.url, fallback.song)
+                                                                } catch (fallbackError: Exception) {
+                                                                    status = "播放失败，已尝试可用匹配音源：" + (fallbackError.message ?: fallbackError.javaClass.simpleName)
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                    attachPlayback(resolved.url, resolved.song)
                                                     status = if (resolved.fallback) {
                                                         "原音源不可用，已切换至 " + resolved.song.source + "：" + resolved.song.title
                                                     } else {
