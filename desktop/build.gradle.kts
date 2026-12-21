@@ -2,6 +2,7 @@ plugins {
     kotlin("jvm") version "2.4.20"
     id("org.jetbrains.compose") version "1.13.0"
     id("org.jetbrains.kotlin.plugin.compose") version "2.4.20"
+    kotlin("plugin.serialization") version "2.4.20"
 }
 
 group = "com.github.ell2z.mymusic"
@@ -11,6 +12,8 @@ dependencies {
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
+    implementation("com.squareup.okhttp3:okhttp:5.5.0")
 }
 
 kotlin {
