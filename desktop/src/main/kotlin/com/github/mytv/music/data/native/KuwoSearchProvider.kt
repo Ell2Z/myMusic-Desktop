@@ -19,7 +19,7 @@ class KuwoSearchProvider:BaseNativeProvider(ProviderInfo(id="kuwo",name="酷我�
   }
   for(br in candidates) {
    val params=listOf("f" to "web","source" to "kwplayercar_ar_6.0.0.9_B_jiakong_vh.apk","from" to "PC","type" to "convert_url_with_sign","br" to br,"rid" to rid,"user" to "C_APK_guanwang_"+System.currentTimeMillis())
-    .joinToString("&"){(a,b)->"\${URLEncoder.encode(a,"UTF-8")}=\${URLEncoder.encode(b,"UTF-8")}"}
+    .joinToString("&"){(a,b)->"${URLEncoder.encode(a,"UTF-8")}=${URLEncoder.encode(b,"UTF-8")}"}
    val raw=runCatching { NativeHttp.get("https://mobi.kuwo.cn/mobi.s?$params",cookie=cookie,randomIp=true,userAgent=KUWO_UA) }.getOrNull()?:continue
    val data=runCatching { NativeHttp.json.parseToJsonElement(raw).jsonObject["data"]?.jsonObject }.getOrNull()?:continue
    val url=data["url"]?.jsonPrimitive?.contentOrNull.orEmpty()
