@@ -142,9 +142,15 @@ private fun MusicHome() {
                                             scope.launch {
                                                 try {
                                                     status = "正在解析播放地址：" + song.title
-                                                    val url = repository.playUrl(song)
-                                                    audioPlayer.play(url)
-                                                    status = "正在播放：" + song.title
+                                                    val candidates = results.flatMap { it.songs }
+                                                    val resolved = repository.resolvePlayableSong(song, candidates)
+                                                    currentSong = resolved.song
+                                                    audioPlayer.play(resolved.url)
+                                                    status = if (resolved.fallback) {
+                                                        "原音源不可用，已切换至 " + resolved.song.source + "：" + resolved.song.title
+                                                    } else {
+                                                        "正在播放：" + resolved.song.title
+                                                    }
                                                 } catch (error: Exception) {
                                                     status = "无法播放：" + (error.message ?: error.javaClass.simpleName)
                                                 }
