@@ -19,7 +19,8 @@ data class DesktopProviderSearchResult(val provider:ProviderInfo,val songs:List<
 data class ResolvedDesktopPlayback(val song: Song, val url: String, val fallback: Boolean)
 
 class DesktopMusicRepository {
- private val providers=listOf(NetEaseSearchProvider(),QQSearchProvider(),KuwoSearchProvider(),FivesingSearchProvider(),JamendoProvider(),BilibiliProvider())
+ private val fivesingFallback = FivesingSearchProvider()
+ private val providers=listOf(NetEaseSearchProvider(),QQSearchProvider(),KuwoSearchProvider(),fivesingFallback,JamendoProvider(),BilibiliProvider())
  suspend fun providers():List<ProviderInfo> = providers.map{it.info}
  suspend fun playUrl(song:Song):String {
   val provider=providers.firstOrNull{it.info.id==song.source}?:error("找不到歌曲所属音源："+song.source)
@@ -53,6 +54,29 @@ class DesktopMusicRepository {
     throw cancelled
    } catch (error: Exception) {
     errors += candidate.source + ": " + (error.message ?: error.javaClass.simpleName)
+   }
+  }
+  // 只有其他候选全部失败后才查询 5sing，避免常规播放增加额外网络请求。
+  if ("fivesing" !in excludedSources && song.source != "fivesing") {
+   try {
+    val fallbackMatches = fivesingFallback.searchSongs(cookie = "", keyword = song.name)
+    val fallbackSong = fallbackMatches.asSequence()
+     .filter { normalize(it.name) == titleKey && titleKey.isNotBlank() }
+     .filter { candidate ->
+      val otherArtist = normalize(candidate.artist)
+      artistKey.isBlank() || otherArtist.isBlank() || artistKey == otherArtist || artistKey.contains(otherArtist) || otherArtist.contains(artistKey)
+     }
+     .firstOrNull()
+    if (fallbackSong != null) {
+     val url = fivesingFallback.downloadUrl(cookie = "", song = fallbackSong, quality = com.github.mytv.music.data.native.AudioQuality.Auto)
+     if (url.isNotBlank()) return@withContext ResolvedDesktopPlayback(fallbackSong, url, true)
+    } else {
+     errors += "fivesing: 未找到匹配歌曲"
+    }
+   } catch (cancelled: CancellationException) {
+    throw cancelled
+   } catch (error: Exception) {
+    errors += "fivesing: " + (error.message ?: error.javaClass.simpleName)
    }
   }
   throw IllegalStateException("所有匹配音源均无法取得播放地址：" + errors.joinToString("；"))
