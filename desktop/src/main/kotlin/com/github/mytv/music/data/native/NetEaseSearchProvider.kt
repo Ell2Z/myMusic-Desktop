@@ -16,6 +16,37 @@ class NetEaseSearchProvider : BaseNativeProvider(
         search = true,
     )
 ) {
+
+    override suspend fun downloadUrl(cookie: String, song: Song, quality: AudioQuality): String {
+        require(song.source == "netease") { "歌曲来源不是网易云音乐" }
+        val songId = song.extra["song_id"]?.takeIf { it.isNotBlank() } ?: song.id
+        require(songId.isNotBlank()) { "网易云歌曲 ID 为空" }
+
+        val rates = when (quality) {
+            AudioQuality.Auto -> listOf(320000, 128000)
+            AudioQuality.High -> listOf(320000)
+            AudioQuality.Higher -> listOf(192000)
+            AudioQuality.Standard, AudioQuality.Preview -> listOf(128000)
+            else -> error("当前桌面版暂不支持网易云音质：${quality.id}")
+        }
+        for (rate in rates) {
+            val payload = """{"ids":"[$songId]","br":$rate}"""
+            val (params, encSecKey) = NativeCrypto.encryptWeApi(payload)
+            val response = NativeHttp.postForm(
+                DOWNLOAD_API,
+                form = mapOf("params" to params, "encSecKey" to encSecKey),
+                headers = mapOf("Referer" to "http://music.163.com/"),
+                cookie = cookie,
+                randomIp = true,
+            )
+            val root = NativeHttp.json.parseToJsonElement(response.body).jsonObject
+            val item = root["data"]?.jsonArray?.firstOrNull()?.jsonObject ?: continue
+            val url = item["url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            if (url.startsWith("http://") || url.startsWith("https://")) return url
+        }
+        error("网易云音乐没有返回可播放地址，可能受会员、版权或地区限制")
+    }
+
     override val supportsSearchPagination: Boolean = true
 
     override suspend fun searchSongs(cookie: String, keyword: String): List<Song> =
@@ -137,6 +168,7 @@ class NetEaseSearchProvider : BaseNativeProvider(
 
     private companion object {
         const val REFERER = "http://music.163.com/"
+        const val DOWNLOAD_API = "http://music.163.com/weapi/song/enhance/player/url"
         const val SEARCH_EAPI = "https://music.163.com/eapi/cloudsearch/pc"
     }
 }
