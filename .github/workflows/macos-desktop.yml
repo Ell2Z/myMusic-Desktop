@@ -46,6 +46,15 @@ jobs:
         working-directory: desktop
         run: gradle packageDmg --no-daemon --stacktrace --info
 
+      - name: Print jpackage diagnostics on failure
+        if: failure()
+        shell: bash
+        run: |
+          echo "=== jpackage logs ==="
+          find desktop/build/compose/logs -type f -maxdepth 5 -print -exec sh -c 'echo "--- $1"; cat "$1"' _ {} \; 2>/dev/null || true
+          echo "=== jpackage arguments ==="
+          find desktop/build/compose/tmp -name '*createDistributableImpl*.txt' -type f -print -exec cat {} \; 2>/dev/null || true
+
       - name: Upload macOS ARM64 DMG
         uses: actions/upload-artifact@v4
         with:
