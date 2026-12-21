@@ -33,12 +33,11 @@ class FivesingSearchProvider : BaseNativeProvider(FIVESING_SEARCH_INFO) {
         )
         val response = NativeHttp.json.decodeFromString<FivesingUrlResponse>(body)
         if (response.code != 1000) error("5sing 取流接口返回错误：${response.code}")
-        val links = listOf(response.data.sq, response.data.hq, response.data.lq)
         val selected = when (quality) {
-            AudioQuality.High -> links[0]
-            AudioQuality.Higher -> links[1]
-            AudioQuality.Standard, AudioQuality.Preview -> links[2]
-            else -> links.firstOrNull { it.isNotBlank() }.orEmpty()
+            AudioQuality.High -> listOf(response.data.sq, response.data.sqBackup).firstOrNull { it.isNotBlank() }.orEmpty()
+            AudioQuality.Higher -> listOf(response.data.hq, response.data.hqBackup).firstOrNull { it.isNotBlank() }.orEmpty()
+            AudioQuality.Standard, AudioQuality.Preview -> listOf(response.data.lq, response.data.lqBackup).firstOrNull { it.isNotBlank() }.orEmpty()
+            else -> response.data.best()
         }
         return selected.ifBlank { error("5sing 没有可用的播放地址") }
     }
