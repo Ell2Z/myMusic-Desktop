@@ -1,6 +1,7 @@
 import com.github.mytv.music.data.ProviderInfo
 import com.github.mytv.music.data.Song
 import com.github.mytv.music.data.native.JamendoProvider
+import com.github.mytv.music.data.native.FivesingSearchProvider
 import com.github.mytv.music.data.native.KuwoSearchProvider
 import com.github.mytv.music.data.native.NetEaseSearchProvider
 import com.github.mytv.music.data.native.QQSearchProvider
@@ -12,7 +13,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeout
 data class DesktopProviderSearchResult(val provider:ProviderInfo,val songs:List<Song>,val error:String?=null)
 class DesktopMusicRepository {
- private val providers=listOf(NetEaseSearchProvider(),QQSearchProvider(),KuwoSearchProvider(),JamendoProvider())
+ private val providers=listOf(NetEaseSearchProvider(),QQSearchProvider(),KuwoSearchProvider(),FivesingSearchProvider(),JamendoProvider())
  suspend fun providers():List<ProviderInfo> = providers.map{it.info}
  suspend fun search(keyword:String):List<DesktopProviderSearchResult> = coroutineScope {
   require(keyword.isNotBlank()){"搜索内容不能为空"}
