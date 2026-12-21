@@ -37,10 +37,41 @@ private fun MusicHome() {
     val scope = rememberCoroutineScope()
     val audioPlayer = remember { DesktopAudioPlayer() }
     var currentSong by remember { mutableStateOf<com.github.mytv.music.data.Song?>(null) }
+    var queueSongs by remember { mutableStateOf<List<com.github.mytv.music.data.Song>>(emptyList()) }
+    var queueIndex by remember { mutableIntStateOf(-1) }
     var playback by remember { mutableStateOf(DesktopAudioPlayer.Snapshot(false, 0, 0, null)) }
     var seekPosition by remember { mutableFloatStateOf(0f) }
     DisposableEffect(audioPlayer) { onDispose { audioPlayer.close() } }
     LaunchedEffect(audioPlayer) { while (true) { playback = audioPlayer.snapshot(); if (playback.durationMs > 0) seekPosition = playback.positionMs.toFloat(); delay(500) } }
+    suspend fun playQueueSong(index: Int, songs: List<com.github.mytv.music.data.Song>) {
+        if (index !in songs.indices) { status = "播放队列已结束"; return }
+        val requestedSong = songs[index]
+        queueSongs = songs; queueIndex = index; currentSong = requestedSong
+        try {
+            status = "正在解析播放地址：" + requestedSong.title
+            val resolved = repository.resolvePlayableSong(requestedSong, songs)
+            currentSong = resolved.song
+            val attemptedSources = mutableSetOf(requestedSong.source, resolved.song.source)
+            fun attachPlayback(url: String, playingSong: com.github.mytv.music.data.Song) {
+                audioPlayer.play(url,
+                    onError = { playbackError -> scope.launch {
+                        status = "播放失败，正在尝试其他音源：" + playbackError
+                        try {
+                            val fallback = repository.resolvePlayableSong(playingSong, songs, attemptedSources.toSet())
+                            attemptedSources += fallback.song.source; currentSong = fallback.song
+                            status = "已切换至 " + fallback.song.source + "，正在启动播放"
+                            attachPlayback(fallback.url, fallback.song)
+                        } catch (fallbackError: Exception) {
+                            status = "播放失败，已尝试可用匹配音源：" + (fallbackError.message ?: fallbackError.javaClass.simpleName)
+                        }
+                    } },
+                    onEnded = { scope.launch { playQueueSong(index + 1, songs) } }
+                )
+            }
+            attachPlayback(resolved.url, resolved.song)
+            status = if (resolved.fallback) "原音源不可用，已切换至 " + resolved.song.source + "：" + resolved.song.title else "正在播放：" + resolved.song.title
+        } catch (error: Exception) { status = "无法播放：" + (error.message ?: error.javaClass.simpleName) }
+    }
 
     MaterialTheme(colorScheme = darkColorScheme()) {
         Surface(modifier = Modifier.fillMaxSize()) {
@@ -138,42 +169,9 @@ private fun MusicHome() {
                                             Text(song.subtitle, style = MaterialTheme.typography.bodySmall)
                                         }
                                         Button(onClick = {
-                                            currentSong = song
-                                            scope.launch {
-                                                try {
-                                                    status = "正在解析播放地址：" + song.title
-                                                    val candidates = results.flatMap { it.songs }
-                                                    val resolved = repository.resolvePlayableSong(song, candidates)
-                                                    currentSong = resolved.song
-                                                    val attemptedSources = mutableSetOf(song.source, resolved.song.source)
-                                                    fun attachPlayback(url: String, playingSong: com.github.mytv.music.data.Song) {
-                                                        audioPlayer.play(url) { playbackError ->
-                                                            scope.launch {
-                                                                status = "播放失败，正在尝试其他音源：" + playbackError
-                                                                try {
-                                                                    val fallback = repository.resolvePlayableSong(
-                                                                        playingSong, candidates, attemptedSources.toSet()
-                                                                    )
-                                                                    attemptedSources += fallback.song.source
-                                                                    currentSong = fallback.song
-                                                                    status = "已切换至 " + fallback.song.source + "，正在启动播放"
-                                                                    attachPlayback(fallback.url, fallback.song)
-                                                                } catch (fallbackError: Exception) {
-                                                                    status = "播放失败，已尝试可用匹配音源：" + (fallbackError.message ?: fallbackError.javaClass.simpleName)
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                    attachPlayback(resolved.url, resolved.song)
-                                                    status = if (resolved.fallback) {
-                                                        "原音源不可用，已切换至 " + resolved.song.source + "：" + resolved.song.title
-                                                    } else {
-                                                        "正在播放：" + resolved.song.title
-                                                    }
-                                                } catch (error: Exception) {
-                                                    status = "无法播放：" + (error.message ?: error.javaClass.simpleName)
-                                                }
-                                            }
+                                            val candidates = results.flatMap { it.songs }
+                                            val selectedIndex = candidates.indexOfFirst { it.source == song.source && it.id == song.id }.coerceAtLeast(0)
+                                            scope.launch { playQueueSong(selectedIndex, candidates) }
                                         }) { Text("播放") }
                                         Text(song.source, style = MaterialTheme.typography.labelSmall)
                                     }
@@ -202,11 +200,10 @@ private fun MusicHome() {
                                         Text(currentSong!!.title, style = MaterialTheme.typography.titleMedium)
                                         Text(currentSong!!.subtitle, style = MaterialTheme.typography.bodySmall)
                                     }
-                                    Button(
-                                        enabled = playback.error == null,
-                                        onClick = { audioPlayer.toggle() }
-                                    ) {
-                                        Text(if (playback.playing) "暂停" else "继续")
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(enabled = queueIndex > 0, onClick = { scope.launch { playQueueSong(queueIndex - 1, queueSongs) } }) { Text("上一首") }
+                                        Button(enabled = playback.error == null, onClick = { audioPlayer.toggle() }) { Text(if (playback.playing) "暂停" else "继续") }
+                                        Button(enabled = queueIndex >= 0 && queueIndex < queueSongs.lastIndex, onClick = { scope.launch { playQueueSong(queueIndex + 1, queueSongs) } }) { Text("下一首") }
                                     }
                                 }
                                 Slider(
