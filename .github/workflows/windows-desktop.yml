@@ -51,9 +51,9 @@ jobs:
           retention-days: 14
 
   build-macos:
-    name: Build macOS installers
+    name: Build macOS DMG
     runs-on: macos-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -69,16 +69,14 @@ jobs:
         with:
           gradle-version: "9.2.1"
 
-      - name: Build macOS installers
+      - name: Build macOS DMG
         working-directory: desktop
-        run: gradle packageDmg packagePkg --no-daemon
+        run: gradle packageDmg --no-daemon --stacktrace --info
 
-      - name: Upload macOS installers
+      - name: Upload macOS DMG
         uses: actions/upload-artifact@v4
         with:
-          name: myMusic-macOS
-          path: |
-            desktop/build/compose/binaries/main/dmg/*.dmg
-            desktop/build/compose/binaries/main/pkg/*.pkg
+          name: myMusic-macOS-DMG
+          path: desktop/build/compose/binaries/main/dmg/*.dmg
           if-no-files-found: error
           retention-days: 14
