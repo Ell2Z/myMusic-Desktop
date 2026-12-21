@@ -7,6 +7,9 @@ on:
       - desktop-bootstrap
     paths:
       - "desktop/**"
+      - "gradle/**"
+      - "gradlew"
+      - "gradlew.bat"
       - ".github/workflows/windows-desktop.yml"
 
 permissions:
@@ -32,9 +35,8 @@ jobs:
           java-version: "21"
 
       - name: Build Windows installers
-        working-directory: desktop
         shell: pwsh
-        run: .\gradlew.bat packageMsi packageExe --no-daemon
+        run: .\gradlew.bat -p desktop packageMsi packageExe --no-daemon
 
       - name: Upload Windows installers
         uses: actions/upload-artifact@v7
