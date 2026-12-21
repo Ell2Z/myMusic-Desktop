@@ -9,16 +9,40 @@ import java.net.URLEncoder
 private val FIVESING_SEARCH_INFO = ProviderInfo(
     id = "fivesing",
     name = "5sing",
-    search = true,
+    search = false,
+    download = true,
     loginRequired = false,
-    note = "仅接入公开歌曲搜索；播放地址解析暂未接入。",
+    note = "仅作为其他音源播放失败时的自动兜底，不参与发现页和常规搜索。",
 )
 
 /**
- * 5sing 公开搜索适配器。这里只实现歌曲搜索，不引入 Android 端登录、
- * 下载或播放器相关代码。
+ * 5sing 兜底适配器：只由播放故障恢复流程调用，不参与常规搜索或发现页。
  */
 class FivesingSearchProvider : BaseNativeProvider(FIVESING_SEARCH_INFO) {
+
+    override suspend fun downloadUrl(cookie: String, song: Song, quality: AudioQuality): String {
+        require(song.source == "fivesing") { "歌曲来源不是 5sing" }
+        val songId = song.extra["songid"]?.takeIf { it.isNotBlank() } ?: song.id.substringBefore("|")
+        val songType = song.extra["songtype"]?.takeIf { it.isNotBlank() } ?: song.id.substringAfter("|", "")
+        require(songId.isNotBlank() && songType.isNotBlank()) { "5sing 歌曲 ID 无效" }
+        val params = "songid=$songId&songtype=$songType"
+        val body = NativeHttp.get(
+            "http://mobileapi.5sing.kugou.com/song/getSongUrl?$params",
+            headers = mapOf("Referer" to "http://5sing.kugou.com/"),
+            userAgent = USER_AGENT,
+        )
+        val response = NativeHttp.json.decodeFromString<FivesingUrlResponse>(body)
+        if (response.code != 1000) error("5sing 取流接口返回错误：${response.code}")
+        val links = listOf(response.data.sq, response.data.hq, response.data.lq)
+        val selected = when (quality) {
+            AudioQuality.High -> links[0]
+            AudioQuality.Higher -> links[1]
+            AudioQuality.Standard, AudioQuality.Preview -> links[2]
+            else -> links.firstOrNull { it.isNotBlank() }.orEmpty()
+        }
+        return selected.ifBlank { error("5sing 没有可用的播放地址") }
+    }
+
     override suspend fun searchSongs(cookie: String, keyword: String): List<Song> {
         val params = linkedMapOf(
             "keyword" to keyword.trim(),
@@ -87,3 +111,21 @@ private data class FivesingSearchItem(
     val songSize: Long = 0,
     val typeEname: String = "",
 )
+
+@Serializable
+private data class FivesingUrlResponse(
+    val code: Int = 0,
+    val data: FivesingUrlData = FivesingUrlData(),
+)
+
+@Serializable
+private data class FivesingUrlData(
+    @kotlinx.serialization.SerialName("squrl") val sq: String = "",
+    @kotlinx.serialization.SerialName("squrl_backup") val sqBackup: String = "",
+    @kotlinx.serialization.SerialName("hqurl") val hq: String = "",
+    @kotlinx.serialization.SerialName("hqurl_backup") val hqBackup: String = "",
+    @kotlinx.serialization.SerialName("lqurl") val lq: String = "",
+    @kotlinx.serialization.SerialName("lqurl_backup") val lqBackup: String = "",
+) {
+    fun best(): String = listOf(sq, sqBackup, hq, hqBackup, lq, lqBackup).firstOrNull { it.isNotBlank() }.orEmpty()
+}
