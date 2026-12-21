@@ -1,5 +1,7 @@
 import com.github.mytv.music.data.ProviderInfo
 import com.github.mytv.music.data.Song
+import com.github.mytv.music.data.Playlist
+import com.github.mytv.music.data.native.BilibiliProvider
 import com.github.mytv.music.data.native.JamendoProvider
 import com.github.mytv.music.data.native.FivesingSearchProvider
 import com.github.mytv.music.data.native.KuwoSearchProvider
@@ -17,7 +19,7 @@ data class DesktopProviderSearchResult(val provider:ProviderInfo,val songs:List<
 data class ResolvedDesktopPlayback(val song: Song, val url: String, val fallback: Boolean)
 
 class DesktopMusicRepository {
- private val providers=listOf(NetEaseSearchProvider(),QQSearchProvider(),KuwoSearchProvider(),FivesingSearchProvider(),JamendoProvider())
+ private val providers=listOf(NetEaseSearchProvider(),QQSearchProvider(),KuwoSearchProvider(),FivesingSearchProvider(),JamendoProvider(),BilibiliProvider())
  suspend fun providers():List<ProviderInfo> = providers.map{it.info}
  suspend fun playUrl(song:Song):String {
   val provider=providers.firstOrNull{it.info.id==song.source}?:error("找不到歌曲所属音源："+song.source)
@@ -57,6 +59,23 @@ class DesktopMusicRepository {
  }
 
  private fun normalize(value: String): String = value.lowercase().filter { it.isLetterOrDigit() }
+
+ data class DesktopProviderPlaylists(val provider: ProviderInfo, val playlists: List<Playlist>, val error: String? = null)
+ data class DesktopPlaylistSongs(val playlist: Playlist, val songs: List<Song>)
+
+ suspend fun recommendedPlaylists(): List<DesktopProviderPlaylists> = coroutineScope {
+  providers.filter { it.info.recommendedPlaylists }.map { provider -> async(Dispatchers.IO) {
+   try { withTimeout(25_000) { DesktopProviderPlaylists(provider.info, provider.recommendedPlaylists(cookie = "")) } }
+   catch (cancelled: CancellationException) { throw cancelled }
+   catch (error: Exception) { DesktopProviderPlaylists(provider.info, emptyList(), error.message ?: error.javaClass.simpleName) }
+  } }.awaitAll()
+ }
+
+ suspend fun playlistSongs(playlist: Playlist): List<Song> = withContext(Dispatchers.IO) {
+  val provider = providers.firstOrNull { it.info.id == playlist.source }
+   ?: error("找不到歌单所属音源：" + playlist.source)
+  provider.playlistSongs(cookie = "", id = playlist.id)
+ }
 
  suspend fun search(keyword:String):List<DesktopProviderSearchResult> = coroutineScope {
   require(keyword.isNotBlank()){"搜索内容不能为空"}
