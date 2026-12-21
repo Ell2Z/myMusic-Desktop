@@ -2,6 +2,7 @@ package com.github.mytv.music.data.native
 
 import com.github.mytv.music.data.ProviderInfo
 import com.github.mytv.music.data.Song
+import com.github.mytv.music.data.Playlist
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.jsonArray
@@ -18,6 +19,8 @@ class NetEaseSearchProvider : BaseNativeProvider(
         id = "netease",
         name = "网易云音乐",
         search = true,
+        recommendedPlaylists = true,
+        playlistSongs = true,
     )
 ) {
 
@@ -49,6 +52,36 @@ class NetEaseSearchProvider : BaseNativeProvider(
             if (url.startsWith("http://") || url.startsWith("https://")) return url
         }
         error("网易云音乐没有返回可播放地址，可能受会员、版权或地区限制")
+    }
+
+    override suspend fun recommendedPlaylists(cookie: String): List<Playlist> {
+        val payload = """{"limit":30,"total":true,"n":1000}"""
+        val (params, encSecKey) = NativeCrypto.encryptWeApi(payload)
+        val body = NativeHttp.postForm("https://music.163.com/weapi/personalized/playlist", mapOf("params" to params, "encSecKey" to encSecKey), headers = mapOf("Referer" to REFERER), cookie = cookie, randomIp = true).body
+        val root = NativeHttp.json.parseToJsonElement(body).jsonObject
+        val items = root["result"]?.jsonArray.orEmpty()
+        return items.mapNotNull { e ->
+            val x=e.jsonObject
+            fun s(k:String)=x[k]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val id=s("id"); val name=s("name"); if(id.isBlank()||name.isBlank()) return@mapNotNull null
+            Playlist(id=id,name=name,cover=s("picUrl"),trackCount=s("trackCount").toIntOrNull()?:0,playCount=s("playCount").toLongOrNull()?:0,creator=s("copywriter").ifBlank{"网易云推荐"},description=s("copywriter"),source="netease",link="https://music.163.com/#/playlist?id=$id")
+        }
+    }
+
+    override suspend fun playlistSongs(cookie: String, id: String): List<Song> {
+        val payload = """{"id":$id,"n":1000,"s":0}"""
+        val (params, encSecKey) = NativeCrypto.encryptWeApi(payload)
+        val body = NativeHttp.postForm("https://music.163.com/weapi/v6/playlist/detail", mapOf("params" to params, "encSecKey" to encSecKey), headers = mapOf("Referer" to REFERER), cookie = cookie, randomIp = true).body
+        val root = NativeHttp.json.parseToJsonElement(body).jsonObject
+        val tracks = root["playlist"]?.jsonObject?.get("tracks")?.jsonArray.orEmpty()
+        return tracks.mapNotNull { e ->
+            val x=e.jsonObject
+            fun s(k:String)=x[k]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val songId=s("id"); val name=s("name"); if(songId.isBlank()||name.isBlank()) return@mapNotNull null
+            val artists=x["ar"]?.jsonArray.orEmpty().mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull }
+            val album=x["al"]?.jsonObject
+            Song(id=songId,name=name,artist=artists.joinToString("、"),album=album?.get("name")?.jsonPrimitive?.contentOrNull.orEmpty(),duration=(x["dt"]?.jsonPrimitive?.intOrNull?:0)/1000,cover=album?.get("picUrl")?.jsonPrimitive?.contentOrNull.orEmpty(),source="netease",link="https://music.163.com/#/song?id=$songId",extra=mapOf("song_id" to songId))
+        }
     }
 
     override val supportsSearchPagination: Boolean = true
