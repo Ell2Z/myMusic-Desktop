@@ -1,4 +1,4 @@
-name: Windows Desktop
+name: Desktop Builds
 
 on:
   workflow_dispatch:
@@ -13,11 +13,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-desktop-${{ github.ref }}
+  group: desktop-builds-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
+  build-windows:
+    name: Build Windows installers
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -39,12 +40,45 @@ jobs:
         working-directory: desktop
         run: gradle packageMsi packageExe --no-daemon
 
-      - name: Upload installer artifacts
+      - name: Upload Windows installers
         uses: actions/upload-artifact@v4
         with:
           name: myMusic-Windows-x64
           path: |
             desktop/build/compose/binaries/main/msi/*.msi
             desktop/build/compose/binaries/main/exe/*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  build-macos:
+    name: Build macOS installers
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.2.1"
+
+      - name: Build macOS installers
+        working-directory: desktop
+        run: gradle packageDmg packagePkg --no-daemon
+
+      - name: Upload macOS installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: myMusic-macOS
+          path: |
+            desktop/build/compose/binaries/main/dmg/*.dmg
+            desktop/build/compose/binaries/main/pkg/*.pkg
           if-no-files-found: error
           retention-days: 14
