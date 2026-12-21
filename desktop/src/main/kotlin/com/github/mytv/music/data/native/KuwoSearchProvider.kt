@@ -1,11 +1,12 @@
 package com.github.mytv.music.data.native
 import com.github.mytv.music.data.ProviderInfo
 import com.github.mytv.music.data.Song
+import com.github.mytv.music.data.Playlist
 import java.net.URLEncoder
 import kotlinx.serialization.json.*
 private const val KUWO_API="http://www.kuwo.cn/api/www/search/searchMusicBykeyWord"
 private const val KUWO_UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
-class KuwoSearchProvider:BaseNativeProvider(ProviderInfo(id="kuwo",name="酷我音乐",search=true,loginRequired=false)) {
+class KuwoSearchProvider:BaseNativeProvider(ProviderInfo(id="kuwo",name="酷我音乐",search=true,recommendedPlaylists=true,playlistSongs=true,loginRequired=false)) {
  override val supportsSearchPagination=true
  override suspend fun downloadUrl(cookie:String,song:Song,quality:AudioQuality):String {
   require(song.source=="kuwo") { "歌曲来源不是酷我" }
