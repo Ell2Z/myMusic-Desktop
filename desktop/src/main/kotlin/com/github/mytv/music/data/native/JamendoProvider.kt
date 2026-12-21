@@ -38,7 +38,7 @@ private val JAMENDO_INFO = ProviderInfo(
     lyrics = false,
     parseSong = true,
     searchPlaylist = true,
-    recommendedPlaylists = false,
+    recommendedPlaylists = true,
     playlistSongs = true,
     parsePlaylist = true,
     searchAlbum = true,
@@ -152,6 +152,17 @@ class JamendoProvider : BaseNativeProvider(JAMENDO_INFO) {
         if (trackId.isEmpty()) throw IllegalArgumentException("jamendo track id is empty")
         val item = fetchTrackItem(cookie, trackId)
         return jamendoPlayableStream(resolveJamendoStream(cookie, item, quality))
+    }
+
+    override suspend fun recommendedPlaylists(cookie: String): List<Playlist> {
+        val query = encodeParams(mapOf("limit" to "30", "order" to "popularity_total", "identities" to "www"))
+        val body = apiGet(cookie, "$PLAYLIST_API?$query", PLAYLIST_API_PATH)
+        val results = json.decodeFromString<List<JamendoPlaylistItem>>(body)
+        return results.mapNotNull { item ->
+            if (item.id == 0) return@mapNotNull null
+            val id = item.id.toString()
+            Playlist(id=id,name=item.name,cover=item.image,creator=item.userName,description=item.description,source="jamendo",link=playlistLink(id))
+        }
     }
 
     override suspend fun searchPlaylists(cookie: String, keyword: String): List<Playlist> {
