@@ -15,6 +15,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
@@ -24,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 @Composable
 private fun MusicHome() {
@@ -33,6 +35,12 @@ private fun MusicHome() {
     var status by remember { mutableStateOf("输入歌曲、歌手或专辑名称开始搜索。") }
     val repository = remember { DesktopMusicRepository() }
     val scope = rememberCoroutineScope()
+    val audioPlayer = remember { DesktopAudioPlayer() }
+    var currentSong by remember { mutableStateOf<com.github.mytv.music.data.Song?>(null) }
+    var playback by remember { mutableStateOf(DesktopAudioPlayer.Snapshot(false, 0, 0, null)) }
+    var seekPosition by remember { mutableFloatStateOf(0f) }
+    DisposableEffect(audioPlayer) { onDispose { audioPlayer.close() } }
+    LaunchedEffect(audioPlayer) { while (true) { playback = audioPlayer.snapshot(); if (playback.durationMs > 0) seekPosition = playback.positionMs.toFloat(); delay(500) } }
 
     MaterialTheme(colorScheme = darkColorScheme()) {
         Surface(modifier = Modifier.fillMaxSize()) {
@@ -129,6 +137,19 @@ private fun MusicHome() {
                                             Text(song.title, style = MaterialTheme.typography.bodyLarge)
                                             Text(song.subtitle, style = MaterialTheme.typography.bodySmall)
                                         }
+                                        Button(onClick = {
+                                            currentSong = song
+                                            scope.launch {
+                                                try {
+                                                    status = "正在解析播放地址：" + song.title
+                                                    val url = repository.playUrl(song)
+                                                    audioPlayer.play(url)
+                                                    status = "正在播放：" + song.title
+                                                } catch (error: Exception) {
+                                                    status = "无法播放：" + (error.message ?: error.javaClass.simpleName)
+                                                }
+                                            }
+                                        }) { Text("播放") }
                                         Text(song.source, style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
@@ -151,3 +172,5 @@ fun main() = application {
         MusicHome()
     }
 }
+
+private fun formatTime(ms: Long): String { val total = (ms / 1000).toInt().coerceAtLeast(0); return "%d:%02d".format(total / 60, total % 60) }
