@@ -24,18 +24,22 @@ class DesktopMusicRepository {
   return provider.downloadUrl(cookie="",song=song,quality=com.github.mytv.music.data.native.AudioQuality.Auto)
  }
 
- suspend fun resolvePlayableSong(song: Song, candidates: List<Song>): ResolvedDesktopPlayback = withContext(Dispatchers.IO) {
+ suspend fun resolvePlayableSong(
+  song: Song,
+  candidates: List<Song>,
+  excludedSources: Set<String> = emptySet()
+ ): ResolvedDesktopPlayback = withContext(Dispatchers.IO) {
   val titleKey = normalize(song.name)
   val artistKey = normalize(song.artist)
   val matching = candidates.asSequence()
-   .filter { it.source != song.source && normalize(it.name) == titleKey && titleKey.isNotBlank() }
+   .filter { it.source != song.source && it.source !in excludedSources && normalize(it.name) == titleKey && titleKey.isNotBlank() }
    .filter { candidate ->
     val otherArtist = normalize(candidate.artist)
     artistKey.isBlank() || otherArtist.isBlank() || artistKey == otherArtist || artistKey.contains(otherArtist) || otherArtist.contains(artistKey)
    }
    .distinctBy { it.source + ":" + it.id }
    .toList()
-  val attempts = listOf(song) + matching
+  val attempts = (if (song.source in excludedSources) emptyList() else listOf(song)) + matching
   val errors = mutableListOf<String>()
   for ((index, candidate) in attempts.withIndex()) {
    try {
