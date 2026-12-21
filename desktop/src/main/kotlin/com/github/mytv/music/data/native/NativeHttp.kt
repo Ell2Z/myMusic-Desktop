@@ -248,16 +248,9 @@ object NativeHttp {
         return execute(request, binary = true)
     }
 
-    /**
-     * 按请求地址挑客户端：MHub 的两个域名要用带附加信任锚的那份（它们的证书链挂在
-     * Let's Encrypt 的 YE 上，Android 6/7 的系统 CA 库里没有 ISRG 根），其余照旧。
-     * 见 [MHubTls]。
-     */
-    private fun clientFor(request: Request, followRedirects: Boolean): OkHttpClient = when {
-        request.url.host in MHubTls.hosts -> MHubTls.client
-        followRedirects -> client
-        else -> noRedirectClient
-    }
+    /** Desktop build currently uses the platform-default TLS validation for every provider. */
+    private fun clientFor(request: Request, followRedirects: Boolean): OkHttpClient =
+        if (followRedirects) client else noRedirectClient
 
     private suspend fun execute(
         request: Request,
