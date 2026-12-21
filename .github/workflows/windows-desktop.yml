@@ -7,6 +7,7 @@ on:
       - desktop-bootstrap
     paths:
       - "desktop/**"
+      - ".github/workflows/windows-desktop.yml"
 
 permissions:
   contents: read
