@@ -7,6 +7,27 @@ private const val KUWO_API="http://www.kuwo.cn/api/www/search/searchMusicBykeyWo
 private const val KUWO_UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36"
 class KuwoSearchProvider:BaseNativeProvider(ProviderInfo(id="kuwo",name="酷我音乐",search=true,loginRequired=false)) {
  override val supportsSearchPagination=true
+ override suspend fun downloadUrl(cookie:String,song:Song,quality:AudioQuality):String {
+  require(song.source=="kuwo") { "歌曲来源不是酷我" }
+  val rid=song.extra["rid"]?.takeIf{it.isNotBlank()}?:song.id
+  require(rid.isNotBlank()) { "酷我歌曲 ID 为空" }
+  val candidates=if(quality==AudioQuality.Auto) listOf("320k","192k","128k") else when(quality) {
+   AudioQuality.High -> listOf("320k")
+   AudioQuality.Higher -> listOf("192k")
+   AudioQuality.Standard,AudioQuality.Preview -> listOf("128k")
+   else -> listOf("320k","192k","128k")
+  }
+  for(br in candidates) {
+   val params=listOf("f" to "web","source" to "kwplayercar_ar_6.0.0.9_B_jiakong_vh.apk","from" to "PC","type" to "convert_url_with_sign","br" to br,"rid" to rid,"user" to "C_APK_guanwang_"+System.currentTimeMillis())
+    .joinToString("&"){(a,b)->"\${URLEncoder.encode(a,"UTF-8")}=\${URLEncoder.encode(b,"UTF-8")}"}
+   val raw=runCatching { NativeHttp.get("https://mobi.kuwo.cn/mobi.s?$params",cookie=cookie,randomIp=true,userAgent=KUWO_UA) }.getOrNull()?:continue
+   val data=runCatching { NativeHttp.json.parseToJsonElement(raw).jsonObject["data"]?.jsonObject }.getOrNull()?:continue
+   val url=data["url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+   if(url.startsWith("http")) return url
+  }
+  throw IllegalStateException("酷我暂时没有返回可播放地址，可能受版权或地区限制")
+ }
+
  override suspend fun searchSongs(cookie:String,keyword:String):List<Song> = searchSongsPage(cookie,keyword,1,20).songs
  override suspend fun searchSongsPage(cookie:String,keyword:String,page:Int,limit:Int):SongSearchPage {
   val p=page.coerceAtLeast(1);val n=limit.coerceIn(1,50)
