@@ -2,6 +2,7 @@ package com.github.mytv.music.data.native
 
 import com.github.mytv.music.data.ProviderInfo
 import com.github.mytv.music.data.Song
+import com.github.mytv.music.data.Playlist
 import kotlinx.serialization.json.*
 import java.util.UUID
 
@@ -24,8 +25,55 @@ private val QQ_STREAM_TIERS = listOf(
 )
 
 class QQSearchProvider : BaseNativeProvider(
-    ProviderInfo(id = "qq", name = "QQ音乐", search = true, loginRequired = false)
+    ProviderInfo(id = "qq", name = "QQ音乐", search = true, recommendedPlaylists = true, playlistSongs = true, loginRequired = false)
 ) {
+    override suspend fun recommendedPlaylists(cookie: String): List<Playlist> {
+        val body = buildJsonObject {
+            putJsonObject("comm") { put("ct", 24); put("uin", cookieValue(cookie, "uin").ifBlank { "0" }); put("g_tk", 5381) }
+            putJsonObject("recomPlaylist") {
+                put("method", "get_hot_recommend")
+                put("module", "playlist.HotRecommendServer")
+                putJsonObject("param") { put("async", 1); put("cmd", 2) }
+            }
+        }
+        val response = NativeHttp.postJson(QQ_API, body.toString(), headers = mapOf("Referer" to "https://y.qq.com/"), cookie = cookie, randomIp = true, userAgent = QQ_UA)
+        val root = NativeHttp.json.parseToJsonElement(response.body).jsonObject
+        val node = root["recomPlaylist"]?.jsonObject?.get("data")?.jsonObject
+        val items = node?.get("v_hot")?.jsonArray.orEmpty()
+        return items.mapNotNull { e ->
+            val x=e.jsonObject
+            fun s(k:String)=x[k]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val id=s("content_id"); val name=s("title"); if(id.isBlank()||name.isBlank()) return@mapNotNull null
+            val raw=s("cover")
+            Playlist(id=id,name=name,cover=if(raw.startsWith("//")) "https:$raw" else raw,trackCount=s("song_cnt").toIntOrNull()?:s("song_count").toIntOrNull()?:0,playCount=s("listen_num").toLongOrNull()?:0,creator=s("username"),source="qq",link="https://y.qq.com/n/ryqq/playlist/$id")
+        }
+    }
+
+    override suspend fun playlistSongs(cookie: String, id: String): List<Song> {
+        val params = listOf("type" to "1", "json" to "1", "utf8" to "1", "onlysong" to "0", "disstid" to id, "format" to "json", "g_tk" to "5381", "loginUin" to "0", "hostUin" to "0", "inCharset" to "utf8", "outCharset" to "utf-8", "notice" to "0", "platform" to "yqq", "needNewCode" to "0")
+            .joinToString("&") { (k,v) -> "${java.net.URLEncoder.encode(k,"UTF-8")}=${java.net.URLEncoder.encode(v,"UTF-8")}" }
+        val endpoints = listOf("https://i.y.qq.com/qzone-music/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg", "http://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg")
+        var lastError: Exception? = null
+        for (endpoint in endpoints) {
+            try {
+                val raw = NativeHttp.get("$endpoint?$params", headers = mapOf("Referer" to "https://y.qq.com/"), cookie = cookie, randomIp = true, userAgent = QQ_UA)
+                val cleaned = raw.substringAfter("(", raw).substringBeforeLast(")", raw).trim()
+                val root = NativeHttp.json.parseToJsonElement(cleaned).jsonObject
+                val cd = root["cdlist"]?.jsonArray?.firstOrNull()?.jsonObject ?: continue
+                val songs = cd["songlist"]?.jsonArray.orEmpty().mapNotNull { e ->
+                    val x=e.jsonObject
+                    fun s(k:String)=x[k]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    val mid=s("songmid"); val name=s("songname"); if(mid.isBlank()||name.isBlank()) return@mapNotNull null
+                    val artists=x["singer"]?.jsonArray.orEmpty().mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull }
+                    val albumMid=s("albummid")
+                    Song(id=mid,name=name,artist=artists.joinToString("、"),album=s("albumname"),duration=s("interval").toIntOrNull()?:0,source="qq",cover=if(albumMid.isBlank()) "" else "$QQ_COVER$albumMid.jpg",link="https://y.qq.com/n/ryqq/songDetail/$mid",extra=mapOf("songmid" to mid))
+                }
+                if (songs.isNotEmpty()) return songs
+            } catch (error: Exception) { lastError = error }
+        }
+        throw IllegalStateException("QQ 音乐歌单读取失败：${lastError?.message ?: "歌单为空或不可访问"}")
+    }
+
     override val supportsSearchPagination = true
 
     override suspend fun downloadUrl(cookie: String, song: Song, quality: AudioQuality): String {
