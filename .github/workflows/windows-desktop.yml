@@ -1,5 +1,5 @@
 name: Windows Desktop Build
-# Windows-only installer validation for the desktop branch.
+# Windows-only installer validation for the desktop branch. Discovery providers expanded.
 
 on:
   workflow_dispatch:
