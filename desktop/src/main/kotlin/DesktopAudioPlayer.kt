@@ -13,6 +13,7 @@ class DesktopAudioPlayer {
     private val error = AtomicReference<String?>(null)
     private val position = AtomicLong(0L)
     private val duration = AtomicLong(0L)
+    private val generation = AtomicLong(0L)
 
     private fun ensureToolkit() {
         if (started.compareAndSet(false, true)) {
@@ -20,8 +21,10 @@ class DesktopAudioPlayer {
         }
     }
 
-    fun play(url: String) {
+    fun play(url: String, onError: ((String) -> Unit)? = null) {
         ensureToolkit()
+        val playGeneration = generation.incrementAndGet()
+        val errorReported = AtomicBoolean(false)
         Platform.runLater {
             try {
                 player.getAndSet(null)?.dispose()
@@ -36,13 +39,23 @@ class DesktopAudioPlayer {
                 next.setOnPlaying { playing.set(true) }
                 next.setOnPaused { playing.set(false) }
                 next.setOnEndOfMedia { playing.set(false); position.set(duration.get()) }
-                next.setOnError { error.set(next.error?.message ?: "媒体播放失败"); playing.set(false) }
-                media.setOnError { error.set(media.error?.message ?: "媒体地址无法读取"); playing.set(false) }
+                next.setOnError {
+                    reportPlaybackError(playGeneration, errorReported, next.error?.message ?: "媒体播放失败", onError)
+                }
+                media.setOnError {
+                    reportPlaybackError(playGeneration, errorReported, media.error?.message ?: "媒体地址无法读取", onError)
+                }
             } catch (e: Exception) {
-                error.set(e.message ?: e.javaClass.simpleName)
-                playing.set(false)
+                reportPlaybackError(playGeneration, errorReported, e.message ?: e.javaClass.simpleName, onError)
             }
         }
+    }
+
+    private fun reportPlaybackError(playGeneration: Long, reported: AtomicBoolean, message: String, onError: ((String) -> Unit)?) {
+        if (generation.get() != playGeneration || !reported.compareAndSet(false, true)) return
+        error.set(message)
+        playing.set(false)
+        onError?.invoke(message)
     }
 
     fun toggle() {
