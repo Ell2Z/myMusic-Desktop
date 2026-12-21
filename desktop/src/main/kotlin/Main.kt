@@ -114,7 +114,7 @@ private fun MusicHome() {
                     verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
                     Text(when (activeTab) { "discover" -> "发现音乐"; "search" -> "搜索音乐"; else -> "播放队列" }, style = MaterialTheme.typography.headlineLarge)
-                    Text("网易云、QQ、酷我、5sing、Jamendo 与 Bilibili 多音源聚合。", style = MaterialTheme.typography.bodyLarge)
+                    Text("网易云、QQ、酷我、Jamendo 与 Bilibili 多音源聚合；5sing 仅在播放失败时自动兜底。", style = MaterialTheme.typography.bodyLarge)
                     if (activeTab == "discover") {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
