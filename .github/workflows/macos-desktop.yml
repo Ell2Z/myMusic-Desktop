@@ -18,12 +18,18 @@ concurrency:
 
 jobs:
   build-macos:
-    name: Build macOS DMG
-    runs-on: macos-latest
+    name: Build macOS ARM64 DMG
+    runs-on: macos-15
     timeout-minutes: 90
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+
+      - name: Verify Apple Silicon architecture
+        run: |
+          echo "Runner architecture: $(uname -m)"
+          echo "CPU: $(sysctl -n machdep.cpu.brand_string)"
+          test "$(uname -m)" = "arm64"
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -36,14 +42,14 @@ jobs:
         with:
           gradle-version: "9.2.1"
 
-      - name: Build macOS DMG
+      - name: Build macOS ARM64 DMG
         working-directory: desktop
         run: gradle packageDmg --no-daemon --stacktrace --info
 
-      - name: Upload macOS DMG
+      - name: Upload macOS ARM64 DMG
         uses: actions/upload-artifact@v4
         with:
-          name: myMusic-macOS-DMG
+          name: myMusic-macOS-ARM64-DMG
           path: desktop/build/compose/binaries/main/dmg/*.dmg
           if-no-files-found: error
           retention-days: 14
