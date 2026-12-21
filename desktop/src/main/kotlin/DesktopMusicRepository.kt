@@ -15,6 +15,10 @@ data class DesktopProviderSearchResult(val provider:ProviderInfo,val songs:List<
 class DesktopMusicRepository {
  private val providers=listOf(NetEaseSearchProvider(),QQSearchProvider(),KuwoSearchProvider(),FivesingSearchProvider(),JamendoProvider())
  suspend fun providers():List<ProviderInfo> = providers.map{it.info}
+ suspend fun playUrl(song:Song):String {
+  val provider=providers.firstOrNull{it.info.id==song.source}?:error("找不到歌曲所属音源："+song.source)
+  return provider.downloadUrl(cookie="",song=song,quality=com.github.mytv.music.data.native.AudioQuality.Auto)
+ }
  suspend fun search(keyword:String):List<DesktopProviderSearchResult> = coroutineScope {
   require(keyword.isNotBlank()){"搜索内容不能为空"}
   providers.filter{it.info.search}.map{provider->async(Dispatchers.IO){
