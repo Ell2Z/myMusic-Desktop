@@ -82,7 +82,7 @@ class DesktopMusicRepository {
    if (!tried.add(candidate.key)) continue
    try {
     val provider = providers.firstOrNull { it.info.id == candidate.source } ?: continue
-    val url = provider.downloadUrl(cookie = "", song = candidate, quality = com.github.mytv.music.data.native.AudioQuality.Auto)
+    val url = provider.downloadUrl(cookie = cookieFor(candidate.source), song = candidate, quality = com.github.mytv.music.data.native.AudioQuality.Auto)
     if (url.isNotBlank()) return@withContext ResolvedDesktopPlayback(candidate, url, true)
     errors += candidate.source + ": 返回空播放地址"
    } catch (cancelled: CancellationException) { throw cancelled }
