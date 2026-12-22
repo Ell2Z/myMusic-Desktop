@@ -34,7 +34,7 @@ class KugouSearchProvider : BaseNativeProvider(
                 albumId = x.str("AlbumID"), duration = x.int("Duration"), source = "kugou",
                 cover = x.str("Image").replace("{size}", "240"),
                 link = "https://www.kugou.com/song/#hash=$hash",
-                extra = mapOf("hash" to hash, "album_id" to x.str("AlbumID"))
+                extra = mapOf("hash" to hash, "album_id" to x.str("AlbumID"), "file_hash" to x.str("FileHash"), "hq_hash" to x.str("HQFileHash"), "sq_hash" to x.str("SQFileHash"), "res_hash" to x.str("ResFileHash"))
             )
         }
     }
@@ -104,7 +104,7 @@ class KugouSearchProvider : BaseNativeProvider(
                     id = hash, name = name, artist = artist, album = album, albumId = x.str("AlbumID"),
                     duration = x.int("duration"), size = x.long("filesize"), source = "kugou", cover = cover,
                     link = "https://www.kugou.com/song/#hash=$hash",
-                    extra = mapOf("hash" to hash, "album_id" to x.str("AlbumID"), "sq_hash" to x.str("SQFileHash"), "hq_hash" to x.str("HQFileHash"))
+                    extra = mapOf("hash" to hash, "album_id" to x.str("AlbumID"), "file_hash" to x.str("FileHash"), "hq_hash" to x.str("HQFileHash"), "sq_hash" to x.str("SQFileHash"), "res_hash" to x.str("ResFileHash"))
                 )
             }
             if (items.size < 500 || (data["total"]?.jsonPrimitive?.intOrNull ?: 0) in 1..songs.size) break
@@ -116,15 +116,44 @@ class KugouSearchProvider : BaseNativeProvider(
 
     override suspend fun downloadUrl(cookie: String, song: Song, quality: AudioQuality): String {
         require(song.source == "kugou") { "歌曲来源不是酷狗" }
-        val hash = song.extra["hash"].orEmpty().ifBlank { song.id }
-        val url = "https://wwwapi.kugou.com/yy/index.php?r=play/getdata&hash=${enc(hash)}&mid=1"
-        val root = NativeHttp.json.parseToJsonElement(NativeHttp.get(
-            url, headers = mapOf("Referer" to "https://www.kugou.com/"), cookie = cookie,
-            randomIp = true, userAgent = KG_UA
-        )).jsonObject
-        val data = root["data"]?.jsonObject ?: error("酷狗未返回播放信息")
-        return listOf("play_url", "play_backup_url").firstNotNullOfOrNull { key ->
-            data[key]?.jsonPrimitive?.contentOrNull?.takeIf { it.startsWith("http") }
-        } ?: throw IllegalStateException("酷狗暂未提供可播放地址（可能受版权限制）")
+        val preferredHashes = when (quality) {
+            AudioQuality.HiRes, AudioQuality.Lossless, AudioQuality.Master ->
+                listOf("res_hash", "sq_hash", "hq_hash", "file_hash", "hash")
+            AudioQuality.High, AudioQuality.Higher ->
+                listOf("hq_hash", "sq_hash", "file_hash", "res_hash", "hash")
+            AudioQuality.Standard, AudioQuality.Low, AudioQuality.Preview ->
+                listOf("file_hash", "hq_hash", "sq_hash", "hash")
+            else -> listOf("sq_hash", "res_hash", "hq_hash", "file_hash", "hash")
+        }
+        val hashes = preferredHashes.mapNotNull { song.extra[it]?.takeIf(String::isNotBlank) }
+            .plus(song.id).distinct()
+        val errors = mutableListOf<String>()
+        for (hash in hashes) {
+            val mobileUrl = "http://m.kugou.com/app/i/getSongInfo.php?cmd=playInfo&hash=${enc(hash)}"
+            val mobile = runCatching {
+                NativeHttp.json.parseToJsonElement(NativeHttp.get(
+                    mobileUrl, headers = mapOf("Referer" to "http://m.kugou.com/"), cookie = cookie,
+                    randomIp = true, userAgent = KG_MOBILE_UA
+                )).jsonObject
+            }.getOrNull()
+            val mobileStream = mobile?.get("url")?.jsonPrimitive?.contentOrNull
+            if (!mobileStream.isNullOrBlank() && mobileStream.startsWith("http")) return mobileStream
+            mobile?.let { errors += "hash $hash errcode=${it.str("errcode")}" }
+
+            val webUrl = "https://wwwapi.kugou.com/yy/index.php?r=play/getdata&hash=${enc(hash)}&mid=1"
+            val web = runCatching {
+                NativeHttp.json.parseToJsonElement(NativeHttp.get(
+                    webUrl, headers = mapOf("Referer" to "https://www.kugou.com/"), cookie = cookie,
+                    randomIp = true, userAgent = KG_UA
+                )).jsonObject
+            }.getOrNull()
+            val data = web?.get("data") as? JsonObject
+            val stream = listOf("play_url", "play_backup_url").firstNotNullOfOrNull { key ->
+                data?.get(key)?.jsonPrimitive?.contentOrNull?.takeIf { it.startsWith("http") }
+            }
+            if (!stream.isNullOrBlank()) return stream
+            web?.let { errors += "web hash $hash errcode=${it.str("errcode")}" }
+        }
+        throw IllegalStateException("酷狗暂未提供可播放地址（可能受版权限制）：${errors.joinToString("，")}")
     }
 }
