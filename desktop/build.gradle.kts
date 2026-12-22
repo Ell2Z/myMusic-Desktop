@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "com.github.ell2z.mymusic"
-version = "0.1.0"
+version = "0.1.1"
 
 dependencies {
     implementation(compose.desktop.currentOs)
@@ -35,7 +35,7 @@ compose.desktop {
                 org.jetbrains.compose.desktop.application.dsl.TargetFormat.Dmg
             )
             packageName = "myMusic"
-            packageVersion = "0.1.0"
+            packageVersion = "0.1.1"
             description = "A desktop music client inspired by myMusic"
             vendor = "Ell2Z"
             windows {
