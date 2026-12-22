@@ -20,7 +20,7 @@ module.exports = {
   recommendedPlaylists: false,
   playlistSongs: false,
 
-  searchSongs(keyword) {
+  searchSongs(keyword, cookie) {
     // 返回标准 Song 数组
     return [{
       id: "track-id",
@@ -32,7 +32,7 @@ module.exports = {
     }];
   },
 
-  downloadUrl(song, quality) {
+  downloadUrl(song, quality, cookie) {
     // quality: auto / low / standard / higher / high / lossless / hires ...
     return "https://media.example.com/audio.mp3";
   }
@@ -41,15 +41,15 @@ module.exports = {
 
 ## 可选方法
 
-- `searchPlaylists(keyword)`：返回标准 Playlist 数组。
-- `recommendedPlaylists()`：返回推荐 Playlist 数组。
-- `playlistSongs(playlistId)`：返回标准 Song 数组。
+- `searchPlaylists(keyword, cookie)`：返回标准 Playlist 数组。
+- `recommendedPlaylists(cookie)`：返回推荐 Playlist 数组。
+- `playlistSongs(playlistId, cookie)`：返回标准 Song 数组。
 
 Song 字段包括 `id`、`name`、`artist`、`album`、`duration`、`source`、`url`、`ext`、`cover`、`link`、`extra`、`is_vip`。Playlist 字段包括 `id`、`name`、`cover`、`track_count`、`play_count`、`creator`、`description`、`source`、`link`。
 
 ## 网络请求
 
-运行环境提供 `api.request(method, url, headersJson, body)`，返回响应正文字符串。例如：
+运行环境提供 `api.request(method, url, headersJson, body)`，返回响应正文字符串。平台传入的 cookie 会作为各方法的最后一个参数提供；脚本可按目标站点要求自行写入 Cookie 请求头。例如：
 
 ```javascript
 const body = api.request(
