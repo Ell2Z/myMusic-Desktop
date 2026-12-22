@@ -122,32 +122,32 @@ private class ScriptNativeProvider(
     )
 
     override suspend fun searchSongs(cookie: String, keyword: String): List<Song> {
-        val result = runtime.invoke(sourceText, "searchSongs", listOf(keyword))
+        val result = runtime.invoke(sourceText, "searchSongs", listOf(keyword, cookie))
         return json.decodeFromString(ListSerializer(Song.serializer()), result)
             .map { if (it.source.isBlank()) it.copy(source = info.id) else it }
     }
 
     override suspend fun downloadUrl(cookie: String, song: Song, quality: AudioQuality): String {
         val songJson = json.encodeToString(Song.serializer(), song)
-        val result = runtime.invoke(sourceText, "downloadUrl", listOf(songJson, quality.id))
+        val result = runtime.invoke(sourceText, "downloadUrl", listOf(songJson, quality.id, cookie))
         return result.trim().takeIf { it.isNotBlank() }
             ?: throw IllegalStateException("${info.name} 返回了空播放地址")
     }
 
     override suspend fun searchPlaylists(cookie: String, keyword: String): List<Playlist> {
-        val result = runtime.invoke(sourceText, "searchPlaylists", listOf(keyword))
+        val result = runtime.invoke(sourceText, "searchPlaylists", listOf(keyword, cookie))
         return json.decodeFromString(ListSerializer(Playlist.serializer()), result)
             .map { if (it.source.isBlank()) it.copy(source = info.id) else it }
     }
 
     override suspend fun recommendedPlaylists(cookie: String): List<Playlist> {
-        val result = runtime.invoke(sourceText, "recommendedPlaylists", emptyList())
+        val result = runtime.invoke(sourceText, "recommendedPlaylists", listOf(cookie))
         return json.decodeFromString(ListSerializer(Playlist.serializer()), result)
             .map { if (it.source.isBlank()) it.copy(source = info.id) else it }
     }
 
     override suspend fun playlistSongs(cookie: String, id: String): List<Song> {
-        val result = runtime.invoke(sourceText, "playlistSongs", listOf(id))
+        val result = runtime.invoke(sourceText, "playlistSongs", listOf(id, cookie))
         return json.decodeFromString(ListSerializer(Song.serializer()), result)
             .map { if (it.source.isBlank()) it.copy(source = info.id) else it }
     }
