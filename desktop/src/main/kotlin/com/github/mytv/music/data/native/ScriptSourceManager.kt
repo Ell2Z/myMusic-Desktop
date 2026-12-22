@@ -233,7 +233,7 @@ private class RhinoScriptRuntime(private val json: Json) {
                         else -> get()
                     }
                 }.build()
-                client.newCall(request).execute().use { response ->
+                return client.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) error("HTTP ${response.code}: ${response.message}")
                     response.body?.string().orEmpty()
                 }
