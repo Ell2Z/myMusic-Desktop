@@ -140,6 +140,14 @@ class DesktopMusicRepository {
   } }.awaitAll()
  }
 
+ suspend fun sodaSearchSongsPage(keyword: String, cursor: String = "0"): SodaSearchProvider.SodaSongPage =
+  (providers.firstOrNull { it.info.id == "soda" } as? SodaSearchProvider
+   ?: error("汽水音源未启用")).searchSongsPage(keyword, cursor)
+
+ suspend fun sodaSearchPlaylistPage(keyword: String, cursor: String = "0"): SodaSearchProvider.SodaPlaylistPage =
+  (providers.firstOrNull { it.info.id == "soda" } as? SodaSearchProvider
+   ?: error("汽水音源未启用")).searchPlaylistPage(keyword, cursor)
+
  suspend fun search(keyword:String):List<DesktopProviderSearchResult> = coroutineScope {
   require(keyword.isNotBlank()){"搜索内容不能为空"}
   providers.filter{it.info.search}.map{provider->async(Dispatchers.IO){
