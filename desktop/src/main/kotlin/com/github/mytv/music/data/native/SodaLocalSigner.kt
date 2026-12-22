@@ -72,11 +72,11 @@ internal object SodaLocalSigner {
 
     private fun resolveClientDir(explicit: String): Path? {
         val candidates = mutableListOf<Path>()
-        if (explicit.isNotBlank()) candidates += Paths.get(explicit.trim())
+        if (explicit.isNotBlank()) candidates.add(Paths.get(explicit.trim()))
         val local = System.getenv("LOCALAPPDATA").orEmpty()
         if (local.isNotBlank()) {
-            candidates += Paths.get(local, "Programs", "Soda Music")
-            candidates += Paths.get(local, "Programs", "汽水音乐")
+            candidates.add(Paths.get(local, "Programs", "Soda Music"))
+            candidates.add(Paths.get(local, "Programs", "汽水音乐"))
         }
         for (root in candidates.distinct()) {
             if (!Files.isDirectory(root)) continue
