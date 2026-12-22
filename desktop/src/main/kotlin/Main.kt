@@ -50,6 +50,7 @@ import androidx.compose.ui.window.application
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import com.github.mytv.music.data.native.ScriptSourceManager
+import com.github.mytv.music.update.UpdateManager
 import javax.swing.JFileChooser
 
 
@@ -98,6 +99,8 @@ private fun MusicHome() {
     var editingSourceId by remember { mutableStateOf("") }
     var sourceEditor by remember { mutableStateOf("") }
     var sourceMessage by remember { mutableStateOf("音源脚本保存在用户目录中，可独立备份和迁移。") }
+    var updateMessage by remember { mutableStateOf("当前版本 0.1.1") }
+    var checkingUpdate by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val audioPlayer = remember { DesktopAudioPlayer() }
     var currentSong by remember { mutableStateOf<com.github.mytv.music.data.Song?>(null) }
@@ -273,7 +276,33 @@ private fun MusicHome() {
                         NavItem("播放队列", "queue", "≡")
                         NavItem("音源管理", "sources", "⌘")
                         Spacer(Modifier.weight(1f))
-                        Text("Windows 桌面版", style = MaterialTheme.typography.labelSmall, color = mutedText)
+                        Text(
+                            if (checkingUpdate) "正在检查更新…" else "检查更新",
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp))
+                                .clickable(enabled = !checkingUpdate) {
+                                    checkingUpdate = true
+                                    scope.launch {
+                                        updateMessage = try {
+                                            val update = UpdateManager.checkLatest()
+                                            if (update == null) {
+                                                "已是最新版本（${UpdateManager.CURRENT_VERSION}）"
+                                            } else {
+                                                if (java.awt.Desktop.isDesktopSupported()) {
+                                                    java.awt.Desktop.getDesktop().browse(java.net.URI(update.url))
+                                                }
+                                                "发现新版本 v${update.version}，已打开下载页。"
+                                            }
+                                        } catch (error: Exception) {
+                                            "检查失败：" + (error.message ?: error.javaClass.simpleName)
+                                        }
+                                        checkingUpdate = false
+                                    }
+                                }.padding(horizontal = 10.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color(0xFFFF617D)
+                        )
+                        Text(updateMessage, style = MaterialTheme.typography.labelSmall, color = mutedText, maxLines = 2)
+                        Text("Windows 桌面版 · v${UpdateManager.CURRENT_VERSION}", style = MaterialTheme.typography.labelSmall, color = mutedText)
                     }
 
                     Column(
