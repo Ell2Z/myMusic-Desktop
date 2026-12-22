@@ -1,4 +1,11 @@
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.Canvas
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -57,6 +64,46 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import javax.swing.JFileChooser
 
 
+@Composable
+private fun MusicBrandMark(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val s = size.minDimension
+        drawRoundRect(
+            color = Color(0xFFEF3053),
+            size = Size(s, s),
+            cornerRadius = CornerRadius(s * 0.24f)
+        )
+        drawCircle(Color.White, radius = s * 0.105f, center = Offset(s * 0.31f, s * 0.73f))
+        drawLine(
+            color = Color.White,
+            start = Offset(s * 0.48f, s * 0.34f),
+            end = Offset(s * 0.48f, s * 0.70f),
+            strokeWidth = s * 0.105f,
+            cap = StrokeCap.Round
+        )
+        val flag = Path().apply {
+            moveTo(s * 0.49f, s * 0.34f)
+            lineTo(s * 0.80f, s * 0.43f)
+            lineTo(s * 0.80f, s * 0.55f)
+            lineTo(s * 0.49f, s * 0.46f)
+            close()
+        }
+        drawPath(flag, Color.White)
+        listOf(
+            Triple(0.70f, 0.58f, 0.70f),
+            Triple(0.81f, 0.53f, 0.74f),
+            Triple(0.91f, 0.61f, 0.68f)
+        ).forEach { (x, top, bottom) ->
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.92f),
+                topLeft = Offset(s * x - s * 0.025f, s * top),
+                size = Size(s * 0.05f, s * (bottom - top)),
+                cornerRadius = CornerRadius(s * 0.025f)
+            )
+        }
+    }
+}
+
 private val coverHttpClient = OkHttpClient.Builder().callTimeout(java.time.Duration.ofSeconds(8)).build()
 private val coverCache = ConcurrentHashMap<String, ImageBitmap>()
 
@@ -104,6 +151,7 @@ private fun MusicHome() {
     var sodaSignerToken by remember { mutableStateOf(settingsStore.load().sodaSignerToken) }
     var sodaClientDir by remember { mutableStateOf(settingsStore.load().sodaClientDir) }
     var sodaNodePath by remember { mutableStateOf(settingsStore.load().sodaNodePath) }
+    var sodaUseLocalSigner by remember { mutableStateOf(settingsStore.load().sodaUseLocalSigner) }
     val sourceManager = remember { ScriptSourceManager() }
     var sourceFiles by remember { mutableStateOf(sourceManager.listScripts()) }
     var editingSourceId by remember { mutableStateOf("") }
@@ -260,8 +308,13 @@ private fun MusicHome() {
                         modifier = Modifier.width(218.dp).fillMaxHeight().clip(RoundedCornerShape(18.dp)).background(navBackground).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
-                        Text("myMusic", style = MaterialTheme.typography.headlineMedium, color = Color(0xFFFF375F))
-                        Text("随心聆听", style = MaterialTheme.typography.labelSmall, color = mutedText)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            MusicBrandMark(Modifier.size(42.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text("myMusic", style = MaterialTheme.typography.headlineMedium, color = Color(0xFFFF375F))
+                                Text("随心聆听", style = MaterialTheme.typography.labelSmall, color = mutedText)
+                            }
+                        }
                         Spacer(Modifier.height(16.dp))
                         @Composable fun NavItem(label: String, tab: String, symbol: String) {
                             val selected = activeTab == tab
@@ -313,7 +366,6 @@ private fun MusicHome() {
                             color = Color(0xFFFF617D)
                         )
                         Text(updateMessage, style = MaterialTheme.typography.labelSmall, color = mutedText, maxLines = 2)
-                        Text("Windows 桌面版 · v${UpdateManager.CURRENT_VERSION}", style = MaterialTheme.typography.labelSmall, color = mutedText)
                     }
 
                     Column(
@@ -344,7 +396,7 @@ private fun MusicHome() {
                             if (activeTab == "settings") {
                                  Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
                                      Text("汽水音乐账号", style = MaterialTheme.typography.titleLarge, color = if (darkMode) Color.White else Color(0xFF202127))
-                                     Text("公开搜索无需登录。会员整曲需要汽水登录 Cookie 和签名签名能力：优先使用本机安装的汽水客户端 bdms.node（配合 Node.js 或客户端自带 Electron），也可填写兼容 /sign 协议的远程签名器。账号信息只保存在本机用户目录。", color = mutedText, style = MaterialTheme.typography.bodySmall)
+                                     Text("公开搜索和平台提供的试听流无需登录。默认使用 SodaM 提供的公共签名服务，无需安装汽水客户端；需要会员整曲时仍须提供有效的汽水登录 Cookie。签名请求只发送给当前配置的签名服务。", color = mutedText, style = MaterialTheme.typography.bodySmall)
                                      OutlinedTextField(
                                          value = sodaCookie, onValueChange = { sodaCookie = it },
                                          label = { Text("汽水音乐 Cookie") }, modifier = Modifier.fillMaxWidth(),
@@ -352,12 +404,12 @@ private fun MusicHome() {
                                      )
                                      OutlinedTextField(
                                          value = sodaSignerUrl, onValueChange = { sodaSignerUrl = it },
-                                         label = { Text("签名器地址（/sign）") }, modifier = Modifier.fillMaxWidth(),
-                                         singleLine = true, placeholder = { Text("https://your-signer.example/sign") }
+                                         label = { Text("自定义签名器地址（留空使用 SodaM 默认服务）") }, modifier = Modifier.fillMaxWidth(),
+                                         singleLine = true, placeholder = { Text("https://signer.lingchuanbio.com/sign") }
                                      )
                                      OutlinedTextField(
                                          value = sodaSignerToken, onValueChange = { sodaSignerToken = it },
-                                         label = { Text("签名器 Token") }, modifier = Modifier.fillMaxWidth(),
+                                         label = { Text("自定义签名器 Token（默认服务无需填写）") }, modifier = Modifier.fillMaxWidth(),
                                          singleLine = true, visualTransformation = PasswordVisualTransformation()
                                      )
                                      OutlinedTextField(
@@ -370,10 +422,14 @@ private fun MusicHome() {
                                          label = { Text("Node.js 可执行文件路径（可选）") },
                                          modifier = Modifier.fillMaxWidth(), singleLine = true
                                      )
+                                     Row(verticalAlignment = Alignment.CenterVertically) {
+                                         Checkbox(checked = sodaUseLocalSigner, onCheckedChange = { sodaUseLocalSigner = it })
+                                         Text("改用本机汽水客户端 bdms.node 签名（需要安装官方客户端）", color = mutedText, style = MaterialTheme.typography.bodySmall)
+                                     }
                                      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                          Button(onClick = {
                                              runCatching {
-                                                 settingsStore.save(DesktopAppSettings(sodaCookie.trim(), sodaSignerUrl.trim(), sodaSignerToken.trim(), sodaClientDir.trim(), sodaNodePath.trim()))
+                                                 settingsStore.save(DesktopAppSettings(sodaCookie.trim(), sodaSignerUrl.trim(), sodaSignerToken.trim(), sodaClientDir.trim(), sodaNodePath.trim(), sodaUseLocalSigner))
                                                  status = "汽水音乐设置已保存。"
                                              }.onFailure { status = "保存设置失败：" + (it.message ?: "未知错误") }
                                          }) { Text("保存设置") }
@@ -383,11 +439,12 @@ private fun MusicHome() {
                                              sodaSignerToken = ""
                                              sodaClientDir = ""
                                              sodaNodePath = ""
+                                             sodaUseLocalSigner = false
                                              settingsStore.save(DesktopAppSettings())
                                              status = "已清除汽水账号与签名器设置。"
                                          }) { Text("清除") }
                                      }
-                                     Text("本地签名会调用汽水客户端自带的 bdms.node，不会把登录 Cookie 发送给第三方签名服务。若改用远程签名器，Cookie 会随待签请求头发送给该服务，请只使用可信服务。签名器必须返回 x-helios、x-medusa；会员整曲还需要有效 Cookie。", color = mutedText, style = MaterialTheme.typography.bodySmall)
+                                     Text("默认 SodaM 公共签名服务与 Android 原版一致；也可以填写自己的兼容 /sign 服务，或勾选本机签名。使用远程签名器时，请注意待签请求头可能包含 Cookie，只信任你选择的服务。会员整曲仍受汽水账号权限控制。", color = mutedText, style = MaterialTheme.typography.bodySmall)
                                  }
                              }
                              if (activeTab == "sources") {
