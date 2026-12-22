@@ -18,6 +18,7 @@ internal object SodaLocalSigner {
     fun sign(
         method: String,
         url: String,
+        body: String,
         headers: Map<String, String>,
         settings: DesktopAppSettings,
     ): LocalSodaSignature {
@@ -34,7 +35,7 @@ internal object SodaLocalSigner {
         val payload = buildJsonObject {
             put("url", url)
             put("method", method)
-            put("body", "")
+            put("body", body)
             put("ts_ms", System.currentTimeMillis())
             putJsonObject("headers") { headers.forEach { (key, value) -> put(key, value) } }
         }.toString()
