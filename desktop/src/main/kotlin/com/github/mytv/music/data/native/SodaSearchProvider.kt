@@ -23,7 +23,7 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
     ProviderInfo(
         id = "soda", name = "汽水音乐", search = true, download = true,
         searchPlaylist = true, recommendedPlaylists = true, playlistSongs = true, loginRequired = false,
-        note = "支持公开歌曲搜索与可用的明文播放流；会员加密整曲需要官方签名器，当前桌面版暂不支持。"
+        note = "支持歌曲搜索、歌单浏览与 CENC 加密流解密；会员整曲需要登录 Cookie 和兼容的 /sign 签名器。"
     )
 ) {
     private fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
