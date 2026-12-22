@@ -6,6 +6,7 @@ import com.github.mytv.music.data.native.FivesingSearchProvider
 import com.github.mytv.music.data.native.KuwoSearchProvider
 import com.github.mytv.music.data.native.NetEaseSearchProvider
 import com.github.mytv.music.data.native.QQSearchProvider
+import com.github.mytv.music.data.native.ScriptSourceManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -19,7 +20,7 @@ data class ResolvedDesktopPlayback(val song: Song, val url: String, val fallback
 
 class DesktopMusicRepository {
  private val fivesingFallback = FivesingSearchProvider()
- private val providers=listOf(NetEaseSearchProvider(),QQSearchProvider(),KuwoSearchProvider(),fivesingFallback,BilibiliProvider())
+ private val scriptSources = ScriptSourceManager()\n private val providers=listOf< com.github.mytv.music.data.native.NativeProvider >(NetEaseSearchProvider(),QQSearchProvider(),KuwoSearchProvider(),fivesingFallback,BilibiliProvider()) + scriptSources.loadProviders()
  suspend fun providers():List<ProviderInfo> = providers.map{it.info}
  suspend fun playUrl(song:Song):String {
   val provider=providers.firstOrNull{it.info.id==song.source}?:error("找不到歌曲所属音源："+song.source)
