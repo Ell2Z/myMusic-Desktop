@@ -12,7 +12,7 @@ data class ReleaseUpdate(
 )
 
 object UpdateManager {
-    const val CURRENT_VERSION = "0.1.1"
+    const val CURRENT_VERSION = "0.1.2"
     private const val RELEASE_API = "https://api.github.com/repos/Ell2Z/myMusic-Desktop/releases/latest"
 
     suspend fun checkLatest(): ReleaseUpdate? {
