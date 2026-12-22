@@ -51,6 +51,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import com.github.mytv.music.data.native.ScriptSourceManager
 import com.github.mytv.music.update.UpdateManager
+import com.github.mytv.music.settings.DesktopSettingsStore
+import com.github.mytv.music.settings.DesktopAppSettings
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import javax.swing.JFileChooser
 
 
@@ -94,6 +97,10 @@ private fun MusicHome() {
     var searching by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("输入歌曲、歌手或专辑名称开始搜索。") }
     val repository = remember { DesktopMusicRepository() }
+    val settingsStore = remember { DesktopSettingsStore() }
+    var sodaCookie by remember { mutableStateOf(settingsStore.load().sodaCookie) }
+    var sodaSignerUrl by remember { mutableStateOf(settingsStore.load().sodaSignerUrl) }
+    var sodaSignerToken by remember { mutableStateOf(settingsStore.load().sodaSignerToken) }
     val sourceManager = remember { ScriptSourceManager() }
     var sourceFiles by remember { mutableStateOf(sourceManager.listScripts()) }
     var editingSourceId by remember { mutableStateOf("") }
@@ -275,6 +282,7 @@ private fun MusicHome() {
                         if (selectedPlaylist != null) NavItem("当前歌单", "playlist", "♫")
                         NavItem("播放队列", "queue", "≡")
                         NavItem("音源管理", "sources", "⌘")
+                        NavItem("设置", "settings", "⚙")
                         Spacer(Modifier.weight(1f))
                         Text(
                             if (checkingUpdate) "正在检查更新…" else "检查更新",
@@ -311,7 +319,7 @@ private fun MusicHome() {
                         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    when (activeTab) { "discover" -> "现在就听"; "search" -> "搜索"; "playlist" -> "歌单"; "allPlaylists" -> "全部歌单"; "sources" -> "音源管理"; else -> "接下来播放" },
+                                    when (activeTab) { "discover" -> "现在就听"; "search" -> "搜索"; "playlist" -> "歌单"; "allPlaylists" -> "全部歌单"; "sources" -> "音源管理"; "settings" -> "设置"; else -> "接下来播放" },
                                     style = MaterialTheme.typography.headlineLarge,
                                     color = if (darkMode) Color.White else Color(0xFF202127)
                                 )
@@ -320,7 +328,7 @@ private fun MusicHome() {
                                         "discover" -> "探索来自所有音源的音乐。"
                                         "search" -> "跨音源搜索歌曲。"
                                         "playlist" -> "正在浏览的歌单。"
-                                        "allPlaylists" -> "浏览该音源提供的全部歌单。"; else -> "管理接下来播放的歌曲。"
+                                        "allPlaylists" -> "浏览该音源提供的全部歌单。"; "settings" -> "账号与应用设置。"; else -> "管理接下来播放的歌曲。"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = mutedText
@@ -330,7 +338,44 @@ private fun MusicHome() {
                         }
                         Spacer(Modifier.height(18.dp))
                         Column(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(22.dp)) {
-                            if (activeTab == "sources") {
+                            if (activeTab == "settings") {
+                                 Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
+                                     Text("汽水音乐账号", style = MaterialTheme.typography.titleLarge, color = if (darkMode) Color.White else Color(0xFF202127))
+                                     Text("公开搜索无需登录。若要获取会员整曲，需要填入汽水音乐登录 Cookie，并配置兼容 /sign 协议的签名器。Cookie 与签名器 Token 只保存在本机用户目录。", color = mutedText, style = MaterialTheme.typography.bodySmall)
+                                     OutlinedTextField(
+                                         value = sodaCookie, onValueChange = { sodaCookie = it },
+                                         label = { Text("汽水音乐 Cookie") }, modifier = Modifier.fillMaxWidth(),
+                                         minLines = 2
+                                     )
+                                     OutlinedTextField(
+                                         value = sodaSignerUrl, onValueChange = { sodaSignerUrl = it },
+                                         label = { Text("签名器地址（/sign）") }, modifier = Modifier.fillMaxWidth(),
+                                         singleLine = true, placeholder = { Text("https://your-signer.example/sign") }
+                                     )
+                                     OutlinedTextField(
+                                         value = sodaSignerToken, onValueChange = { sodaSignerToken = it },
+                                         label = { Text("签名器 Token") }, modifier = Modifier.fillMaxWidth(),
+                                         singleLine = true, visualTransformation = PasswordVisualTransformation()
+                                     )
+                                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                         Button(onClick = {
+                                             runCatching {
+                                                 settingsStore.save(DesktopAppSettings(sodaCookie.trim(), sodaSignerUrl.trim(), sodaSignerToken.trim()))
+                                                 status = "汽水音乐设置已保存。"
+                                             }.onFailure { status = "保存设置失败：" + (it.message ?: "未知错误") }
+                                         }) { Text("保存设置") }
+                                         Button(onClick = {
+                                             sodaCookie = ""
+                                             sodaSignerUrl = ""
+                                             sodaSignerToken = ""
+                                             settingsStore.save(DesktopAppSettings())
+                                             status = "已清除汽水账号与签名器设置。"
+                                         }) { Text("清除") }
+                                     }
+                                     Text("签名器需要返回 x-helios、x-medusa 和 device_id。没有签名器时，仍可使用公开搜索及平台返回的可直接播放音频；会员整曲需要有效 Cookie 和签名器。", color = mutedText, style = MaterialTheme.typography.bodySmall)
+                                 }
+                             }
+                             if (activeTab == "sources") {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(onClick = {
                                         val chooser = JFileChooser()
