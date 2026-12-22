@@ -332,8 +332,8 @@ private fun MusicHome() {
   name: "我的音源",
   search: true,
   download: true,
-  async searchSongs(keyword) { return []; },
-  async downloadUrl(song, quality) { return ""; }
+  searchSongs(keyword) { return []; },
+  downloadUrl(song, quality) { return ""; }
 };"""
                                         sourceMessage = "已创建模板。请实现搜索和播放地址解析后保存。"
                                     }) { Text("新建模板") }
