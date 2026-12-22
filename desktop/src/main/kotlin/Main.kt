@@ -127,6 +127,58 @@ private fun MusicHome() {
                 ) {
                     Text(when (activeTab) { "discover" -> "发现音乐"; "search" -> "搜索音乐"; "playlist" -> "歌单详情"; else -> "播放队列" }, style = MaterialTheme.typography.headlineLarge)
                     if (activeTab != "playlist") Text("网易云、QQ、酷我、Jamendo 与 Bilibili 多音源聚合；5sing 仅在播放失败时自动兜底。", style = MaterialTheme.typography.bodyLarge)
+                    if (currentSong != null) {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(18.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("正在播放", style = MaterialTheme.typography.labelMedium)
+                                        Text(currentSong!!.title, style = MaterialTheme.typography.titleMedium)
+                                        Text(currentSong!!.subtitle, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(enabled = activePlaybackIndex > 0, onClick = { scope.launch { playSequenceSong(activePlaybackIndex - 1, activePlaybackSongs, activePlaybackIsQueue) } }) { Text("上一首") }
+                                        Button(enabled = playback.error == null, onClick = { audioPlayer.toggle() }) { Text(if (playback.playing) "暂停" else "继续") }
+                                        Button(enabled = activePlaybackIndex >= 0 && activePlaybackIndex < activePlaybackSongs.lastIndex, onClick = { scope.launch { playSequenceSong(activePlaybackIndex + 1, activePlaybackSongs, activePlaybackIsQueue) } }) { Text("下一首") }
+                                    }
+                                }
+                                Slider(
+                                    value = seekPosition.coerceIn(
+                                        0f,
+                                        playback.durationMs.toFloat().coerceAtLeast(1f)
+                                    ),
+                                    onValueChange = {
+                                        seekPosition = it
+                                        audioPlayer.seekTo(it.toLong())
+                                    },
+                                    valueRange = 0f..playback.durationMs.toFloat().coerceAtLeast(1f),
+                                    enabled = playback.durationMs > 0 && playback.error == null
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(formatTime(seekPosition.toLong()), style = MaterialTheme.typography.labelSmall)
+                                    Text(formatTime(playback.durationMs), style = MaterialTheme.typography.labelSmall)
+                                }
+                                playback.error?.let {
+                                    Text("播放错误：$it", color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                        }
+                    }
                     if (activeTab == "discover") {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -281,58 +333,7 @@ private fun MusicHome() {
                             }
                         }
                     }
-                    if (currentSong != null) {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant
-                            )
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text("正在播放", style = MaterialTheme.typography.labelMedium)
-                                        Text(currentSong!!.title, style = MaterialTheme.typography.titleMedium)
-                                        Text(currentSong!!.subtitle, style = MaterialTheme.typography.bodySmall)
-                                    }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Button(enabled = activePlaybackIndex > 0, onClick = { scope.launch { playSequenceSong(activePlaybackIndex - 1, activePlaybackSongs, activePlaybackIsQueue) } }) { Text("上一首") }
-                                        Button(enabled = playback.error == null, onClick = { audioPlayer.toggle() }) { Text(if (playback.playing) "暂停" else "继续") }
-                                        Button(enabled = activePlaybackIndex >= 0 && activePlaybackIndex < activePlaybackSongs.lastIndex, onClick = { scope.launch { playSequenceSong(activePlaybackIndex + 1, activePlaybackSongs, activePlaybackIsQueue) } }) { Text("下一首") }
-                                    }
-                                }
-                                Slider(
-                                    value = seekPosition.coerceIn(
-                                        0f,
-                                        playback.durationMs.toFloat().coerceAtLeast(1f)
-                                    ),
-                                    onValueChange = {
-                                        seekPosition = it
-                                        audioPlayer.seekTo(it.toLong())
-                                    },
-                                    valueRange = 0f..playback.durationMs.toFloat().coerceAtLeast(1f),
-                                    enabled = playback.durationMs > 0 && playback.error == null
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(formatTime(seekPosition.toLong()), style = MaterialTheme.typography.labelSmall)
-                                    Text(formatTime(playback.durationMs), style = MaterialTheme.typography.labelSmall)
-                                }
-                                playback.error?.let {
-                                    Text("播放错误：$it", color = MaterialTheme.colorScheme.error)
-                                }
-                            }
-                        }
-                    }
+
                     Spacer(Modifier.weight(1f))
                     Text(
                         "桌面版已接入多音源搜索、网易云/QQ/酷我取流与 Windows 音频播放引擎。",
