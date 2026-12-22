@@ -41,7 +41,7 @@ class DesktopMusicRepository {
    return artistKey.isBlank() || otherArtist.isBlank() || artistKey == otherArtist ||
     artistKey.contains(otherArtist) || otherArtist.contains(artistKey)
   }
-  val errors = mutableListOf<String>()
+  val errors = java.util.Collections.synchronizedList(mutableListOf<String>())
   val tried = linkedSetOf<String>()
   val localMatches = candidates.asSequence()
    .filter { it.source !in excludedSources && it.key != song.key && matches(it) }
