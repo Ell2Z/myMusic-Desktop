@@ -23,7 +23,7 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
     ProviderInfo(
         id = "soda", name = "汽水音乐", search = true, download = true,
         searchPlaylist = true, recommendedPlaylists = true, playlistSongs = true, loginRequired = false,
-        note = "支持歌曲搜索、歌单浏览与 CENC 加密流解密；会员整曲需要登录 Cookie 和兼容的 /sign 签名器。"
+        note = "支持歌曲搜索、歌单浏览与 CENC 加密流解密；会员整曲需要登录 Cookie，以及本地汽水客户端签名组件或远程 /sign 签名器。"
     )
 ) {
     private fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
@@ -130,7 +130,6 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
 
     override suspend fun recommendedPlaylists(cookie: String): List<Playlist> {
         val settings = settingsStore.load()
-        require(settings.sodaSignerUrl.isNotBlank()) { "汽水推荐歌单需要在设置中配置签名器" }
         val signerUrl = settings.sodaSignerUrl.trim()
         val signerToken = settings.sodaSignerToken.trim()
         val ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/136.0.0.0 Safari/537.36 SodaMusic/3.2.1 Electron/36.4.0"
@@ -260,6 +259,10 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
         signerUrl: String,
         signerToken: String,
     ): SignedSodaRequest {
+        if (signerUrl.isBlank()) {
+            val local = SodaLocalSigner.sign(method, requestUrl, body, headers, settingsStore.load())
+            return SignedSodaRequest(requestUrl, local.headers, local.deviceId)
+        }
         val payload = buildJsonObject {
             put("url", requestUrl)
             put("method", method)
@@ -301,7 +304,6 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
     private suspend fun signedPcPlayerInfo(trackId: String, cookie: String): String {
         val settings = settingsStore.load()
         val signerUrl = settings.sodaSignerUrl.trim()
-        require(signerUrl.isNotBlank()) { "尚未配置汽水签名器地址" }
         require(cookie.isNotBlank()) { "获取汽水会员整曲需要先配置登录 Cookie" }
         val signerToken = settings.sodaSignerToken.trim()
         val baseHeaders = linkedMapOf(
