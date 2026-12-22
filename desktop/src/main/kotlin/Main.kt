@@ -618,8 +618,8 @@ private fun MusicHome() {
                                             searching = true; status = "正在搜索各个音源…"; results = emptyList(); playlistSearchResults = emptyList()
                                             try {
                                                 results = repository.search(query.trim())
-                                                status = "找到 ${results.sumOf { it.songs.size }} 首歌曲。"
-                                            } catch (error: Exception) {
+                                                 playlistSearchResults = repository.searchPlaylists(query.trim())
+                                                 status = "找到 ${results.sumOf { it.songs.size }} 首歌曲、${playlistSearchResults.sumOf { it.playlists.size }} 个歌单。"
                                                 status = "搜索失败：${error.message ?: error.javaClass.simpleName}"
                                             } finally { searching = false }
                                         }
@@ -649,7 +649,6 @@ private fun MusicHome() {
                                         }
                                     }
                                 }
-                            }
 
                             if (playlistSearchResults.any { it.playlists.isNotEmpty() || it.error != null }) {
                                  Text("歌单", style = MaterialTheme.typography.titleLarge)
@@ -689,6 +688,7 @@ private fun MusicHome() {
                                          }
                                      }
                                  }
+                             }
                              }
                              if (activeTab == "queue") {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
