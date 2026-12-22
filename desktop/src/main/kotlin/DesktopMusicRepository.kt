@@ -4,6 +4,8 @@ import com.github.mytv.music.data.Playlist
 import com.github.mytv.music.data.native.BilibiliProvider
 import com.github.mytv.music.data.native.FivesingSearchProvider
 import com.github.mytv.music.data.native.KuwoSearchProvider
+import com.github.mytv.music.data.native.KugouSearchProvider
+import com.github.mytv.music.data.native.MiguSearchProvider
 import com.github.mytv.music.data.native.NetEaseSearchProvider
 import com.github.mytv.music.data.native.QQSearchProvider
 import com.github.mytv.music.data.native.ScriptSourceManager
@@ -24,7 +26,7 @@ class DesktopMusicRepository {
  private var providers: List<com.github.mytv.music.data.native.NativeProvider> = emptyList()
  init { reloadScriptProviders() }
  fun reloadScriptProviders() {
-  providers = listOf(NetEaseSearchProvider(), QQSearchProvider(), KuwoSearchProvider(), fivesingFallback, BilibiliProvider()) + scriptSources.loadProviders()
+  providers = listOf(NetEaseSearchProvider(), QQSearchProvider(), KuwoSearchProvider(), KugouSearchProvider(), MiguSearchProvider(), fivesingFallback, BilibiliProvider()) + scriptSources.loadProviders()
  }
  suspend fun providers():List<ProviderInfo> = providers.map{it.info}
  suspend fun playUrl(song:Song):String {
