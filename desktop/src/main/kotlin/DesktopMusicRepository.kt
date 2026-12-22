@@ -21,7 +21,11 @@ data class ResolvedDesktopPlayback(val song: Song, val url: String, val fallback
 class DesktopMusicRepository {
  private val fivesingFallback = FivesingSearchProvider()
  private val scriptSources = ScriptSourceManager()
- private val providers=listOf< com.github.mytv.music.data.native.NativeProvider >(NetEaseSearchProvider(),QQSearchProvider(),KuwoSearchProvider(),fivesingFallback,BilibiliProvider()) + scriptSources.loadProviders()
+ private var providers: List<com.github.mytv.music.data.native.NativeProvider> = emptyList()
+ init { reloadScriptProviders() }
+ fun reloadScriptProviders() {
+  providers = listOf(NetEaseSearchProvider(), QQSearchProvider(), KuwoSearchProvider(), fivesingFallback, BilibiliProvider()) + scriptSources.loadProviders()
+ }
  suspend fun providers():List<ProviderInfo> = providers.map{it.info}
  suspend fun playUrl(song:Song):String {
   val provider=providers.firstOrNull{it.info.id==song.source}?:error("找不到歌曲所属音源："+song.source)
