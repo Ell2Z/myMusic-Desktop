@@ -99,6 +99,7 @@ private fun MusicHome() {
     var seekPosition by remember { mutableFloatStateOf(0f) }
     var shuffleEnabled by remember { mutableStateOf(false) }
     var repeatMode by remember { mutableStateOf("列表循环") }
+    var playbackRequestId by remember { mutableIntStateOf(0) }
     DisposableEffect(audioPlayer) { onDispose { audioPlayer.close() } }
     fun enqueueSongs(songs: List<com.github.mytv.music.data.Song>) {
         queueSongs = queueSongs + songs
@@ -113,6 +114,7 @@ private fun MusicHome() {
     LaunchedEffect(repository) { loadRecommendations() }
     LaunchedEffect(audioPlayer) { while (true) { playback = audioPlayer.snapshot(); if (playback.durationMs > 0) seekPosition = playback.positionMs.toFloat(); delay(500) } }
     fun stopPlayback() {
+        playbackRequestId++
         audioPlayer.stop()
         currentSong = null
         activePlaybackSongs = emptyList()
@@ -123,6 +125,8 @@ private fun MusicHome() {
     }
     suspend fun playSequenceSong(index: Int, songs: List<com.github.mytv.music.data.Song>, queuePlayback: Boolean, resolveCandidates: List<com.github.mytv.music.data.Song> = songs) {
         if (index !in songs.indices) { status = "播放队列已结束"; return }
+        playbackRequestId++
+        val requestId = playbackRequestId
         audioPlayer.stop()
         val requestedSong = songs[index]
         activePlaybackSongs = songs; activePlaybackIndex = index; activePlaybackIsQueue = queuePlayback
@@ -132,14 +136,17 @@ private fun MusicHome() {
         try {
             status = "正在解析播放地址：" + requestedSong.title
             val resolved = repository.resolvePlayableSong(requestedSong, resolveCandidates)
+            if (requestId != playbackRequestId) return
             currentSong = resolved.song
             val attemptedSources = mutableSetOf(requestedSong.source, resolved.song.source)
             fun attachPlayback(url: String, playingSong: com.github.mytv.music.data.Song) {
                 audioPlayer.play(url,
                     onError = { playbackError -> scope.launch {
+                        if (requestId != playbackRequestId) return@launch
                         status = "播放失败，正在尝试其他音源：" + playbackError
                         try {
                             val fallback = repository.resolvePlayableSong(playingSong, resolveCandidates, attemptedSources.toSet())
+                            if (requestId != playbackRequestId) return@launch
                             attemptedSources += fallback.song.source; currentSong = fallback.song
                             status = "已切换至 " + fallback.song.source + "，正在启动播放"
                             attachPlayback(fallback.url, fallback.song)
@@ -148,6 +155,7 @@ private fun MusicHome() {
                         }
                     } },
                     onEnded = { scope.launch {
+                        if (requestId != playbackRequestId) return@launch
                         val nextSongs = activePlaybackSongs
                         val currentIndex = activePlaybackIndex
                         val nextIndex = when {
@@ -165,7 +173,7 @@ private fun MusicHome() {
             }
             attachPlayback(resolved.url, resolved.song)
             status = if (resolved.fallback) "原音源不可用，已切换至 " + resolved.song.source + "：" + resolved.song.title else "正在播放：" + resolved.song.title
-        } catch (error: Exception) { status = "无法播放：" + (error.message ?: error.javaClass.simpleName) }
+        } catch (error: Exception) { if (requestId == playbackRequestId) status = "无法播放：" + (error.message ?: error.javaClass.simpleName) }
     }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFFF375F), onPrimary = Color.White, secondary = Color(0xFFFF8A9D), background = Color(0xFF090A0D), surface = Color(0xFF14161B), surfaceVariant = Color(0xFF1D2027), onSurface = Color(0xFFF5F5F7), onSurfaceVariant = Color(0xFFA6A8B1))) {
