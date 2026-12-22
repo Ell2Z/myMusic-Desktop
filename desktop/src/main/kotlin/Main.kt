@@ -168,11 +168,14 @@ private fun MusicHome() {
                     if (activeTab == "playlist" && selectedPlaylist != null) {
                         Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("歌单：${selectedPlaylist!!.name}", style = MaterialTheme.typography.titleLarge)
+                                Text(selectedPlaylist!!.name, style = MaterialTheme.typography.headlineSmall)
+                                Text("${selectedPlaylist!!.creator.ifBlank { selectedPlaylist!!.source }} · ${if (playlistTracks.isNotEmpty()) "${playlistTracks.size} 首" else if (selectedPlaylist!!.trackCount > 0) "${selectedPlaylist!!.trackCount} 首" else "歌单详情"}", style = MaterialTheme.typography.bodyMedium)
+                                if (loadingPlaylist) Text("正在加载歌单曲目…")
+                                if (!loadingPlaylist && playlistTracks.isEmpty()) Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(enabled = playlistTracks.isNotEmpty(), onClick = { scope.launch { playSequenceSong(0, playlistTracks, false) } }) { Text("播放全部") }
                                     Button(enabled = playlistTracks.isNotEmpty(), onClick = { enqueueSongs(playlistTracks) }) { Text("全部加入队列") }
-                                    Button(onClick = { selectedPlaylist = null; playlistTracks = emptyList() }) { Text("收起") }
+                                    Button(onClick = { activeTab = "discover"; selectedPlaylist = null; playlistTracks = emptyList() }) { Text("返回推荐") }
                                 }
                                 playlistTracks.forEachIndexed { index, song ->
                                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
