@@ -88,7 +88,7 @@ private fun MusicHome() {
                             status = "播放失败，已尝试可用匹配音源：" + (fallbackError.message ?: fallbackError.javaClass.simpleName)
                         }
                     } },
-                    onEnded = { scope.launch { if (index + 1 < songs.size) playSequenceSong(index + 1, songs, queuePlayback, resolveCandidates) else status = "播放结束" } }
+                    onEnded = { scope.launch { val nextSongs = activePlaybackSongs; if (index + 1 < nextSongs.size) playSequenceSong(index + 1, nextSongs, activePlaybackIsQueue, nextSongs) else status = "播放结束" } }
                 )
             }
             attachPlayback(resolved.url, resolved.song)
@@ -112,7 +112,8 @@ private fun MusicHome() {
                     ) {
                         Text("myMusic", style = MaterialTheme.typography.headlineMedium)
                         Text("桌面版 · 业务迁移中", style = MaterialTheme.typography.bodyMedium)
-                        Button(onClick = { activeTab = "discover" }, modifier = Modifier.fillMaxWidth()) { Text("发现 · 推荐歌单") }
+                        Button(onClick = { activeTab = "discover"; selectedPlaylist = null; playlistTracks = emptyList() }, modifier = Modifier.fillMaxWidth()) { Text("发现 · 推荐歌单") }
+                        if (selectedPlaylist != null) Button(onClick = { activeTab = "playlist" }, modifier = Modifier.fillMaxWidth()) { Text("当前歌单") }
                         Button(onClick = { activeTab = "search" }, modifier = Modifier.fillMaxWidth()) { Text("搜索") }
                         Button(onClick = { activeTab = "queue" }, modifier = Modifier.fillMaxWidth()) { Text("播放队列") }
                         Spacer(Modifier.weight(1f))
@@ -124,8 +125,8 @@ private fun MusicHome() {
                     modifier = Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
-                    Text(when (activeTab) { "discover" -> "发现音乐"; "search" -> "搜索音乐"; else -> "播放队列" }, style = MaterialTheme.typography.headlineLarge)
-                    Text("网易云、QQ、酷我、Jamendo 与 Bilibili 多音源聚合；5sing 仅在播放失败时自动兜底。", style = MaterialTheme.typography.bodyLarge)
+                    Text(when (activeTab) { "discover" -> "发现音乐"; "search" -> "搜索音乐"; "playlist" -> "歌单详情"; else -> "播放队列" }, style = MaterialTheme.typography.headlineLarge)
+                    if (activeTab != "playlist") Text("网易云、QQ、酷我、Jamendo 与 Bilibili 多音源聚合；5sing 仅在播放失败时自动兜底。", style = MaterialTheme.typography.bodyLarge)
                     if (activeTab == "discover") {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -148,6 +149,8 @@ private fun MusicHome() {
                                             scope.launch {
                                                 loadingPlaylist = true
                                                 selectedPlaylist = playlist
+                                                activeTab = "playlist"
+                                                playlistTracks = emptyList()
                                                 status = "正在加载歌单：${playlist.name}"
                                                 try { playlistTracks = repository.playlistSongs(playlist); status = "歌单已加载，共 ${playlistTracks.size} 首。" }
                                                 catch (error: Exception) { playlistTracks = emptyList(); status = "歌单加载失败：${error.message ?: error.javaClass.simpleName}" }
@@ -159,7 +162,10 @@ private fun MusicHome() {
                             }
                         }
                     }
-                    if (selectedPlaylist != null) {
+
+                    }
+
+                    if (activeTab == "playlist" && selectedPlaylist != null) {
                         Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
                             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("歌单：${selectedPlaylist!!.name}", style = MaterialTheme.typography.titleLarge)
@@ -178,7 +184,6 @@ private fun MusicHome() {
                                 }
                             }
                         }
-                    }
                     }
                     if (activeTab == "search") {
                     Card(
@@ -246,7 +251,7 @@ private fun MusicHome() {
                                         Button(onClick = {
                                             scope.launch { playSequenceSong(0, listOf(song), false, results.flatMap { it.songs }) }
                                         }) { Text("播放") }
-                                        Button(onClick = { queueSongs = queueSongs + song; status = "已加入播放队列：${song.title}" }) { Text("加入队列") }
+                                        Button(onClick = { enqueueSongs(listOf(song)) }) { Text("加入队列") }
                                         Text(song.source, style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
