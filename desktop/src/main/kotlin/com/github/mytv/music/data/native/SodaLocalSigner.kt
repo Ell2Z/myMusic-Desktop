@@ -16,6 +16,7 @@ internal data class LocalSodaSignature(
 
 internal object SodaLocalSigner {
     fun sign(
+        method: String,
         url: String,
         headers: Map<String, String>,
         settings: DesktopAppSettings,
@@ -32,7 +33,7 @@ internal object SodaLocalSigner {
             ?: error("汽水本地签名脚本资源缺失。")
         val payload = buildJsonObject {
             put("url", url)
-            put("method", "POST")
+            put("method", method)
             put("body", "")
             put("ts_ms", System.currentTimeMillis())
             putJsonObject("headers") { headers.forEach { (key, value) -> put(key, value) } }
@@ -82,7 +83,7 @@ internal object SodaLocalSigner {
             if (hasBdms(root)) return root
             val versionDirs = runCatching {
                 Files.list(root).use { stream ->
-                    stream.filter(Files::isDirectory).sorted(Comparator.reverseOrder()).toList()
+                    stream.filter { Files.isDirectory(it) }.sorted(Comparator.reverseOrder<Path>()).toList()
                 }
             }.getOrDefault(emptyList())
             versionDirs.firstOrNull(::hasBdms)?.let { return it }
