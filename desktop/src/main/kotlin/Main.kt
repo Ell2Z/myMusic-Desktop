@@ -253,7 +253,7 @@ private fun MusicHome() {
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Text(symbol, color = if (selected) Color(0xFFFF617D) else Color(0xFFA6A8B1))
-                                Text(label, color = if (selected) Color.White else Color(0xFFC5C6CC), style = MaterialTheme.typography.bodyMedium)
+                                Text(label, color = if (selected) { if (darkMode) Color.White else Color(0xFF7D1730) } else { if (darkMode) Color(0xFFC5C6CC) else Color(0xFF44464D) }, style = MaterialTheme.typography.bodyMedium)
                                 if (tab == "queue" && queueSongs.isNotEmpty()) {
                                     Spacer(Modifier.weight(1f))
                                     Text(queueSongs.size.toString(), color = mutedText, style = MaterialTheme.typography.labelSmall)
@@ -289,7 +289,7 @@ private fun MusicHome() {
                                     color = mutedText
                                 )
                             }
-                            Text(status, modifier = Modifier.width(300.dp), maxLines = 2, style = MaterialTheme.typography.labelSmall, color = Color(0xFF92949D))
+                            Text(status, modifier = Modifier.width(300.dp), maxLines = 2, style = MaterialTheme.typography.labelSmall, color = mutedText)
                         }
                         Spacer(Modifier.height(18.dp))
                         Column(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(22.dp)) {
@@ -326,9 +326,9 @@ private fun MusicHome() {
                                                             status = "Loading ${playlist.name}"
                                                             try {
                                                                 playlistTracks = repository.playlistSongs(playlist)
-                                                                status = "Loaded ${playlistTracks.size} tracks."
+                                                                status = "已加载 ${playlistTracks.size} 首歌曲。"
                                                             } catch (error: Exception) {
-                                                                status = "Playlist load failed: ${error.message ?: error.javaClass.simpleName}"
+                                                                status = "歌单加载失败：${error.message ?: error.javaClass.simpleName}"
                                                             } finally { loadingPlaylist = false }
                                                         }
                                                     },
@@ -394,7 +394,7 @@ private fun MusicHome() {
                                         }
                                     }
                                 }
-                                Text("All Songs", style = MaterialTheme.typography.titleLarge)
+                                Text("全部歌曲", style = MaterialTheme.typography.titleLarge)
                                 playlistTracks.forEachIndexed { index, song ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
