@@ -260,7 +260,7 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
         signerToken: String,
     ): SignedSodaRequest {
         if (signerUrl.isBlank()) {
-            val local = SodaLocalSigner.sign(method, requestUrl, body, headers, settingsStore.load())
+            val local = SodaLocalSigner.sign(method, requestUrl, headers, settingsStore.load())
             return SignedSodaRequest(requestUrl, local.headers, local.deviceId)
         }
         val payload = buildJsonObject {
