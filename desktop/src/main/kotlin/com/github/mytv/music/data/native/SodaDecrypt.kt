@@ -90,6 +90,107 @@ object SodaDecrypt {
     }
 
     /**
+     * True file-streaming decryptor. Only the MP4 moov metadata and one encrypted
+     * sample are held in memory; mdat payload is read and written incrementally.
+     */
+    fun decryptAudioFile(input: java.nio.file.Path, playAuth: String, output: java.nio.file.Path) {
+        java.io.RandomAccessFile(input.toFile(), "r").use { source ->
+            val fileLength = source.length()
+            var offset = 0L
+            var moovOffset = -1L
+            var moovBytes: ByteArray? = null
+            var mdatOffset = -1L
+            var mdatPayloadOffset = -1L
+            var mdatEnd = -1L
+            while (offset + 8 <= fileLength) {
+                source.seek(offset)
+                val size32 = source.readInt().toLong() and 0xffffffffL
+                val typeBytes = ByteArray(4).also(source::readFully)
+                val type = String(typeBytes, Charsets.ISO_8859_1)
+                var headerSize = 8L
+                val boxSize = when (size32) {
+                    0L -> fileLength - offset
+                    1L -> {
+                        headerSize = 16L
+                        source.readLong()
+                    }
+                    else -> size32
+                }
+                require(boxSize >= headerSize && offset + boxSize <= fileLength) { "汽水 MP4 box 长度无效：$type" }
+                if (type == "moov") {
+                    require(boxSize <= 32L * 1024 * 1024) { "汽水 moov 元数据过大，拒绝一次性载入" }
+                    moovOffset = offset
+                    moovBytes = ByteArray(boxSize.toInt()).also { bytes ->
+                        source.seek(offset)
+                        source.readFully(bytes)
+                    }
+                } else if (type == "mdat") {
+                    mdatOffset = offset
+                    mdatPayloadOffset = offset + headerSize
+                    mdatEnd = offset + boxSize
+                }
+                offset += boxSize
+                if (boxSize == 0L) break
+            }
+            val moov = moovBytes ?: error("汽水音频缺少 moov box")
+            require(mdatOffset >= 0 && mdatPayloadOffset >= 0 && mdatEnd >= mdatPayloadOffset) {
+                "汽水音频缺少有效 mdat box"
+            }
+            val header = parseCencHeader(moov, playAuth)
+            require(header.scheme.isBlank() || header.scheme == "cenc" || header.scheme == "cens") {
+                "暂不支持汽水加密方案：${header.scheme}"
+            }
+            val payloadLength = mdatEnd - mdatPayloadOffset
+            val expectedLength = header.sampleSizes.fold(0L) { total, size ->
+                require(size > 0) { "汽水音频样本长度无效" }
+                total + size
+            }
+            require(expectedLength == payloadLength) { "汽水音频解密长度不一致" }
+            require(header.sencSamples.size >= header.sampleSizes.size) { "汽水音频 IV 数量不足" }
+
+            java.io.BufferedOutputStream(Files.newOutputStream(output), 64 * 1024).use { out ->
+                // Copy all bytes before mdat, applying the sample-entry patch while streaming.
+                val patch = header.stsdPatch
+                val patchStart = if (patch != null) moovOffset + patch.first else -1L
+                val patchBytes = patch?.second
+                source.seek(0)
+                var copied = 0L
+                val buffer = ByteArray(64 * 1024)
+                while (copied < mdatPayloadOffset) {
+                    val count = minOf(buffer.size.toLong(), mdatPayloadOffset - copied).toInt()
+                    source.readFully(buffer, 0, count)
+                    if (patchBytes != null) {
+                        val from = maxOf(copied, patchStart)
+                        val to = minOf(copied + count, patchStart + patchBytes.size)
+                        if (from < to) patchBytes.copyInto(buffer, (from - copied).toInt(), (from - patchStart).toInt(), (to - patchStart).toInt())
+                    }
+                    out.write(buffer, 0, count)
+                    copied += count
+                }
+
+                source.seek(mdatPayloadOffset)
+                for (index in header.sampleSizes.indices) {
+                    val size = header.sampleSizes[index]
+                    val encrypted = ByteArray(size)
+                    source.readFully(encrypted)
+                    val plain = decryptCencSample(header.key, encrypted, header.sencSamples[index])
+                    out.write(plain)
+                }
+
+                // Keep any trailing top-level boxes untouched.
+                source.seek(mdatEnd)
+                var remaining = fileLength - mdatEnd
+                while (remaining > 0) {
+                    val count = minOf(buffer.size.toLong(), remaining).toInt()
+                    source.readFully(buffer, 0, count)
+                    out.write(buffer, 0, count)
+                    remaining -= count
+                }
+            }
+        }
+    }
+
+    /**
      * 流式播放用的头部计划：只依赖 moov 字节，mdat 位置由调用方按顶层盒单独给出。
      * [stsdPatch] 的偏移相对于传入的 [data]。
      */
