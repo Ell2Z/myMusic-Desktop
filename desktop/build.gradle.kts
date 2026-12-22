@@ -32,13 +32,13 @@ compose.desktop {
             targetFormats(
                 org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi,
                 org.jetbrains.compose.desktop.application.dsl.TargetFormat.Exe,
-                org.jetbrains.compose.desktop.application.dsl.TargetFormat.Dmg
             )
             packageName = "myMusic"
             packageVersion = "0.1.1"
             description = "A desktop music client inspired by myMusic"
             vendor = "Ell2Z"
             windows {
+                iconFile.set(project.file("src/main/resources/windows-icon.ico"))
                 menuGroup = "myMusic"
                 upgradeUuid = "9B8A3F52-5D4A-4E2B-8D9A-7B4F3E2C1A60"
                 perUserInstall = true
