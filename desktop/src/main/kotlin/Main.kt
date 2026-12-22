@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.window.application
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
@@ -838,7 +839,7 @@ private fun MusicHome() {
 }
 
 fun main() = application {
-    Window(onCloseRequest = ::exitApplication, title = "myMusic") {
+    Window(onCloseRequest = ::exitApplication, title = "myMusic", icon = painterResource("app-icon.png")) {
         MusicHome()
     }
 }
