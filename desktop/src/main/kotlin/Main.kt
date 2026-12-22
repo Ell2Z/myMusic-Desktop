@@ -45,6 +45,9 @@ private fun MusicHome() {
     var currentSong by remember { mutableStateOf<com.github.mytv.music.data.Song?>(null) }
     var queueSongs by remember { mutableStateOf<List<com.github.mytv.music.data.Song>>(emptyList()) }
     var queueIndex by remember { mutableIntStateOf(-1) }
+    var activePlaybackSongs by remember { mutableStateOf<List<com.github.mytv.music.data.Song>>(emptyList()) }
+    var activePlaybackIndex by remember { mutableIntStateOf(-1) }
+    var activePlaybackIsQueue by remember { mutableStateOf(false) }
     var playback by remember { mutableStateOf(DesktopAudioPlayer.Snapshot(false, 0, 0, null)) }
     var seekPosition by remember { mutableFloatStateOf(0f) }
     DisposableEffect(audioPlayer) { onDispose { audioPlayer.close() } }
@@ -55,13 +58,16 @@ private fun MusicHome() {
     }
     LaunchedEffect(repository) { loadRecommendations() }
     LaunchedEffect(audioPlayer) { while (true) { playback = audioPlayer.snapshot(); if (playback.durationMs > 0) seekPosition = playback.positionMs.toFloat(); delay(500) } }
-    suspend fun playQueueSong(index: Int, songs: List<com.github.mytv.music.data.Song>) {
+    suspend fun playSequenceSong(index: Int, songs: List<com.github.mytv.music.data.Song>, queuePlayback: Boolean, resolveCandidates: List<com.github.mytv.music.data.Song> = songs) {
         if (index !in songs.indices) { status = "播放队列已结束"; return }
         val requestedSong = songs[index]
-        queueSongs = songs; queueIndex = index; currentSong = requestedSong
+        activePlaybackSongs = songs; activePlaybackIndex = index; activePlaybackIsQueue = queuePlayback
+        if (queuePlayback) queueSongs = songs
+        queueIndex = if (queuePlayback) index else -1
+        currentSong = requestedSong
         try {
             status = "正在解析播放地址：" + requestedSong.title
-            val resolved = repository.resolvePlayableSong(requestedSong, songs)
+            val resolved = repository.resolvePlayableSong(requestedSong, resolveCandidates)
             currentSong = resolved.song
             val attemptedSources = mutableSetOf(requestedSong.source, resolved.song.source)
             fun attachPlayback(url: String, playingSong: com.github.mytv.music.data.Song) {
@@ -69,7 +75,7 @@ private fun MusicHome() {
                     onError = { playbackError -> scope.launch {
                         status = "播放失败，正在尝试其他音源：" + playbackError
                         try {
-                            val fallback = repository.resolvePlayableSong(playingSong, songs, attemptedSources.toSet())
+                            val fallback = repository.resolvePlayableSong(playingSong, resolveCandidates, attemptedSources.toSet())
                             attemptedSources += fallback.song.source; currentSong = fallback.song
                             status = "已切换至 " + fallback.song.source + "，正在启动播放"
                             attachPlayback(fallback.url, fallback.song)
@@ -77,7 +83,7 @@ private fun MusicHome() {
                             status = "播放失败，已尝试可用匹配音源：" + (fallbackError.message ?: fallbackError.javaClass.simpleName)
                         }
                     } },
-                    onEnded = { scope.launch { playQueueSong(index + 1, songs) } }
+                    onEnded = { scope.launch { if (index + 1 < songs.size) playSequenceSong(index + 1, songs, queuePlayback, resolveCandidates) else status = "播放结束" } }
                 )
             }
             attachPlayback(resolved.url, resolved.song)
@@ -153,14 +159,14 @@ private fun MusicHome() {
                             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("歌单：${selectedPlaylist!!.name}", style = MaterialTheme.typography.titleLarge)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(enabled = playlistTracks.isNotEmpty(), onClick = { scope.launch { playQueueSong(0, playlistTracks) } }) { Text("播放全部") }
+                                    Button(enabled = playlistTracks.isNotEmpty(), onClick = { scope.launch { playSequenceSong(0, playlistTracks, false) } }) { Text("播放全部") }
                                     Button(onClick = { selectedPlaylist = null; playlistTracks = emptyList() }) { Text("收起") }
                                 }
                                 playlistTracks.forEachIndexed { index, song ->
                                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         Text("${index + 1}.", style = MaterialTheme.typography.labelMedium)
                                         Column(modifier = Modifier.weight(1f)) { Text(song.title); Text(song.subtitle, style = MaterialTheme.typography.bodySmall) }
-                                        Button(onClick = { scope.launch { playQueueSong(index, playlistTracks) } }) { Text("播放") }
+                                        Button(onClick = { scope.launch { playSequenceSong(index, playlistTracks, false) } }) { Text("播放") }
                                     }
                                 }
                             }
@@ -231,10 +237,9 @@ private fun MusicHome() {
                                             Text(song.subtitle, style = MaterialTheme.typography.bodySmall)
                                         }
                                         Button(onClick = {
-                                            val candidates = results.flatMap { it.songs }
-                                            val selectedIndex = candidates.indexOfFirst { it.source == song.source && it.id == song.id }.coerceAtLeast(0)
-                                            scope.launch { playQueueSong(selectedIndex, candidates) }
+                                            scope.launch { playSequenceSong(0, listOf(song), false, results.flatMap { it.songs }) }
                                         }) { Text("播放") }
+                                        Button(onClick = { queueSongs = queueSongs + song; status = "已加入播放队列：${song.title}" }) { Text("加入队列") }
                                         Text(song.source, style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
@@ -245,13 +250,17 @@ private fun MusicHome() {
                     if (activeTab == "queue") {
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text("播放队列 · ${queueSongs.size} 首", style = MaterialTheme.typography.titleLarge)
-                                if (queueSongs.isEmpty()) Text("队列还是空的。可以先从发现页或搜索结果开始播放。")
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text("播放队列 · ${queueSongs.size} 首", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                                    Button(enabled = queueSongs.isNotEmpty(), onClick = { queueSongs = emptyList(); queueIndex = -1; if (activePlaybackIsQueue) { activePlaybackSongs = emptyList(); activePlaybackIndex = -1; activePlaybackIsQueue = false } }) { Text("清空队列") }
+                                }
+                                if (queueSongs.isEmpty()) Text("播放队列为空。搜索或发现页的“播放”不会自动加入队列；使用“加入队列”手动添加。")
                                 queueSongs.forEachIndexed { index, song ->
                                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Text(if (index == queueIndex) "▶" else "${index + 1}.")
+                                        Text(if (activePlaybackIsQueue && index == activePlaybackIndex) "▶" else "${index + 1}.")
                                         Column(modifier = Modifier.weight(1f)) { Text(song.title); Text(song.subtitle, style = MaterialTheme.typography.bodySmall) }
-                                        Button(onClick = { scope.launch { playQueueSong(index, queueSongs) } }) { Text("播放") }
+                                        Button(onClick = { scope.launch { playSequenceSong(index, queueSongs, true) } }) { Text("播放") }
+                                        Button(onClick = { queueSongs = queueSongs.filterIndexed { i, _ -> i != index }; if (queueIndex == index) queueIndex = -1 }) { Text("移除") }
                                     }
                                 }
                             }
@@ -279,9 +288,9 @@ private fun MusicHome() {
                                         Text(currentSong!!.subtitle, style = MaterialTheme.typography.bodySmall)
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Button(enabled = queueIndex > 0, onClick = { scope.launch { playQueueSong(queueIndex - 1, queueSongs) } }) { Text("上一首") }
+                                        Button(enabled = activePlaybackIndex > 0, onClick = { scope.launch { playSequenceSong(activePlaybackIndex - 1, activePlaybackSongs, activePlaybackIsQueue) } }) { Text("上一首") }
                                         Button(enabled = playback.error == null, onClick = { audioPlayer.toggle() }) { Text(if (playback.playing) "暂停" else "继续") }
-                                        Button(enabled = queueIndex >= 0 && queueIndex < queueSongs.lastIndex, onClick = { scope.launch { playQueueSong(queueIndex + 1, queueSongs) } }) { Text("下一首") }
+                                        Button(enabled = activePlaybackIndex >= 0 && activePlaybackIndex < activePlaybackSongs.lastIndex, onClick = { scope.launch { playSequenceSong(activePlaybackIndex + 1, activePlaybackSongs, activePlaybackIsQueue) } }) { Text("下一首") }
                                     }
                                 }
                                 Slider(
