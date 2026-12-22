@@ -101,6 +101,8 @@ private fun MusicHome() {
     var sodaCookie by remember { mutableStateOf(settingsStore.load().sodaCookie) }
     var sodaSignerUrl by remember { mutableStateOf(settingsStore.load().sodaSignerUrl) }
     var sodaSignerToken by remember { mutableStateOf(settingsStore.load().sodaSignerToken) }
+    var sodaClientDir by remember { mutableStateOf(settingsStore.load().sodaClientDir) }
+    var sodaNodePath by remember { mutableStateOf(settingsStore.load().sodaNodePath) }
     val sourceManager = remember { ScriptSourceManager() }
     var sourceFiles by remember { mutableStateOf(sourceManager.listScripts()) }
     var editingSourceId by remember { mutableStateOf("") }
@@ -341,7 +343,7 @@ private fun MusicHome() {
                             if (activeTab == "settings") {
                                  Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
                                      Text("汽水音乐账号", style = MaterialTheme.typography.titleLarge, color = if (darkMode) Color.White else Color(0xFF202127))
-                                     Text("公开搜索无需登录。若要获取会员整曲，需要填入汽水音乐登录 Cookie，并配置兼容 /sign 协议的签名器。Cookie 与签名器 Token 只保存在本机用户目录。", color = mutedText, style = MaterialTheme.typography.bodySmall)
+                                     Text("公开搜索无需登录。会员整曲需要汽水登录 Cookie 和签名签名能力：优先使用本机安装的汽水客户端 bdms.node（配合 Node.js 或客户端自带 Electron），也可填写兼容 /sign 协议的远程签名器。账号信息只保存在本机用户目录。", color = mutedText, style = MaterialTheme.typography.bodySmall)
                                      OutlinedTextField(
                                          value = sodaCookie, onValueChange = { sodaCookie = it },
                                          label = { Text("汽水音乐 Cookie") }, modifier = Modifier.fillMaxWidth(),
@@ -357,10 +359,20 @@ private fun MusicHome() {
                                          label = { Text("签名器 Token") }, modifier = Modifier.fillMaxWidth(),
                                          singleLine = true, visualTransformation = PasswordVisualTransformation()
                                      )
+                                     OutlinedTextField(
+                                         value = sodaClientDir, onValueChange = { sodaClientDir = it },
+                                         label = { Text("汽水音乐客户端目录（可选，自动检测优先）") },
+                                         modifier = Modifier.fillMaxWidth(), singleLine = true
+                                     )
+                                     OutlinedTextField(
+                                         value = sodaNodePath, onValueChange = { sodaNodePath = it },
+                                         label = { Text("Node.js 可执行文件路径（可选）") },
+                                         modifier = Modifier.fillMaxWidth(), singleLine = true
+                                     )
                                      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                          Button(onClick = {
                                              runCatching {
-                                                 settingsStore.save(DesktopAppSettings(sodaCookie.trim(), sodaSignerUrl.trim(), sodaSignerToken.trim()))
+                                                 settingsStore.save(DesktopAppSettings(sodaCookie.trim(), sodaSignerUrl.trim(), sodaSignerToken.trim(), sodaClientDir.trim(), sodaNodePath.trim()))
                                                  status = "汽水音乐设置已保存。"
                                              }.onFailure { status = "保存设置失败：" + (it.message ?: "未知错误") }
                                          }) { Text("保存设置") }
@@ -368,11 +380,13 @@ private fun MusicHome() {
                                              sodaCookie = ""
                                              sodaSignerUrl = ""
                                              sodaSignerToken = ""
+                                             sodaClientDir = ""
+                                             sodaNodePath = ""
                                              settingsStore.save(DesktopAppSettings())
                                              status = "已清除汽水账号与签名器设置。"
                                          }) { Text("清除") }
                                      }
-                                     Text("签名器需要返回 x-helios、x-medusa 和 device_id。没有签名器时，仍可使用公开搜索及平台返回的可直接播放音频；会员整曲需要有效 Cookie 和签名器。", color = mutedText, style = MaterialTheme.typography.bodySmall)
+                                     Text("本地签名会调用汽水客户端自带的 bdms.node，不会把登录 Cookie 发送给第三方签名服务。若改用远程签名器，Cookie 会随待签请求头发送给该服务，请只使用可信服务。签名器必须返回 x-helios、x-medusa；会员整曲还需要有效 Cookie。", color = mutedText, style = MaterialTheme.typography.bodySmall)
                                  }
                              }
                              if (activeTab == "sources") {
