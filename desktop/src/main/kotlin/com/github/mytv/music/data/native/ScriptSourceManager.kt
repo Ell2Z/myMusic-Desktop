@@ -5,6 +5,8 @@ import com.github.mytv.music.data.ProviderInfo
 import com.github.mytv.music.data.Song
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.builtins.serializer
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -180,13 +182,19 @@ private class RhinoScriptRuntime(private val json: Json) {
                 ?: throw UnsupportedOperationException("音源脚本未实现 $method")
             val jsArgs = args.mapIndexed { index, value ->
                 if (method == "downloadUrl" && index == 0) {
-                    context.evaluateString(scope, "JSON.parse(" + Context.toString(value) .let { org.mozilla.javascript.ScriptRuntime.toString(value) } + ")", "song.json", 1, null)
+                    context.evaluateString(
+                        scope,
+                        "JSON.parse(" + json.encodeToString(String.serializer(), value) + ")",
+                        "song.json",
+                        1,
+                        null,
+                    )
                 } else Context.javaToJS(value, scope)
             }.toTypedArray()
             val result = function.call(context, scope, exported, jsArgs)
-            return if (result == null || result == org.mozilla.javascript.Undefined.instance) "[]" else Context.toString(
-                context.evaluateString(scope, "JSON.stringify(resultValue)", "serialize.js", 1, null)
-            )
+            ScriptableObject.putProperty(scope, "resultValue", result)
+            return if (result == null || result == org.mozilla.javascript.Undefined.instance) "[]" else
+                Context.toString(context.evaluateString(scope, "JSON.stringify(resultValue)", "serialize.js", 1, null))
         } finally {
             Context.exit()
         }
