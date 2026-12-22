@@ -41,6 +41,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -176,280 +177,290 @@ private fun MusicHome() {
         } catch (error: Exception) { if (requestId == playbackRequestId) status = "无法播放：" + (error.message ?: error.javaClass.simpleName) }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFFF375F), onPrimary = Color.White, secondary = Color(0xFFFF8A9D), background = Color(0xFF090A0D), surface = Color(0xFF14161B), surfaceVariant = Color(0xFF1D2027), onSurface = Color(0xFFF5F5F7), onSurfaceVariant = Color(0xFFA6A8B1))) {
-        Surface(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 18.dp),
-                horizontalArrangement = Arrangement.spacedBy(20.dp)
-            ) {
-                Card(
-                    modifier = Modifier.width(224.dp).fillMaxHeight(),
-                    shape = RoundedCornerShape(26.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF111318))
-                ) {
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Color(0xFFFF375F),
+            onPrimary = Color.White,
+            secondary = Color(0xFFFF8A9D),
+            background = Color(0xFF090A0D),
+            surface = Color(0xFF15171C),
+            surfaceVariant = Color(0xFF202228),
+            onSurface = Color(0xFFF5F5F7),
+            onSurfaceVariant = Color(0xFFA6A8B1)
+        )
+    ) {
+        Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF090A0D)) {
+            Column(modifier = Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(modifier = Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    // Navigation rail: separate from the content canvas, rather than another large card.
                     Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(18.dp)
+                        modifier = Modifier.width(218.dp).fillMaxHeight().clip(RoundedCornerShape(18.dp)).background(Color(0xFF111318)).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
                         Text("myMusic", style = MaterialTheme.typography.headlineMedium, color = Color(0xFFFF375F))
-                        Text("YOUR MUSIC, YOUR WAY", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Button(onClick = { activeTab = "discover"; selectedPlaylist = null; playlistTracks = emptyList() }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = if (activeTab == "discover") Color(0xFFB7A4FF) else Color(0xFF20232A), contentColor = if (activeTab == "discover") Color.White else Color(0xFFF1F1F4))) { Text("⌂    发现音乐") }
-                        if (selectedPlaylist != null) Button(onClick = { activeTab = "playlist" }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = if (activeTab == "playlist") Color(0xFFB7A4FF) else Color(0xFF252833), contentColor = if (activeTab == "playlist") Color(0xFF21163D) else Color(0xFFE5E3ED))) { Text("♫    当前歌单") }
-                        Button(onClick = { activeTab = "search" }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = if (activeTab == "search") Color(0xFFB7A4FF) else Color(0xFF252833), contentColor = if (activeTab == "search") Color(0xFF21163D) else Color(0xFFE5E3ED))) { Text("⌕    搜索音乐") }
-                        Button(onClick = { activeTab = "queue" }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = if (activeTab == "queue") Color(0xFFB7A4FF) else Color(0xFF252833), contentColor = if (activeTab == "queue") Color(0xFF21163D) else Color(0xFFE5E3ED))) { Text("≡    播放队列  ·  ${queueSongs.size}") }
+                        Text("MUSIC, YOUR WAY", style = MaterialTheme.typography.labelSmall, color = Color(0xFF858894))
+                        Spacer(Modifier.height(16.dp))
+                        @Composable fun NavItem(label: String, tab: String, symbol: String) {
+                            val selected = activeTab == tab
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                    .background(if (selected) Color(0xFF33202A) else Color.Transparent)
+                                    .clickable { activeTab = tab }.padding(horizontal = 12.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(symbol, color = if (selected) Color(0xFFFF617D) else Color(0xFFA6A8B1))
+                                Text(label, color = if (selected) Color.White else Color(0xFFC5C6CC), style = MaterialTheme.typography.bodyMedium)
+                                if (tab == "queue" && queueSongs.isNotEmpty()) {
+                                    Spacer(Modifier.weight(1f))
+                                    Text(queueSongs.size.toString(), color = Color(0xFF92949D), style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                        NavItem("Listen Now", "discover", "⌂")
+                        NavItem("Search", "search", "⌕")
+                        if (selectedPlaylist != null) NavItem("Current Playlist", "playlist", "♫")
+                        NavItem("Play Queue", "queue", "≡")
                         Spacer(Modifier.weight(1f))
-                        Text("WINDOWS DESKTOP", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("WINDOWS DESKTOP", style = MaterialTheme.typography.labelSmall, color = Color(0xFF666A75))
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(18.dp)).background(Color(0xFF101216)).padding(horizontal = 24.dp, vertical = 20.dp)
+                    ) {
+                        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    when (activeTab) { "discover" -> "Listen Now"; "search" -> "Search"; "playlist" -> "Playlist"; else -> "Playing Next" },
+                                    style = MaterialTheme.typography.headlineLarge,
+                                    color = Color.White
+                                )
+                                Text(
+                                    when (activeTab) {
+                                        "discover" -> "Discover music from all your sources."
+                                        "search" -> "Find tracks across your connected music sources."
+                                        "playlist" -> "Your selected collection."
+                                        else -> "Manage what plays next."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFF92949D)
+                                )
+                            }
+                            Text(status, modifier = Modifier.width(300.dp), maxLines = 2, style = MaterialTheme.typography.labelSmall, color = Color(0xFF92949D))
+                        }
+                        Spacer(Modifier.height(18.dp))
+                        Column(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+                            if (activeTab == "discover") {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Made for you", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                                    Button(enabled = !loadingRecommendations, onClick = { scope.launch { loadRecommendations() } }) {
+                                        Text(if (loadingRecommendations) "Refreshing…" else "Refresh")
+                                    }
+                                }
+                                if (loadingRecommendations) Text("Loading recommendations…", color = Color(0xFF92949D))
+                                if (!loadingRecommendations && recommendedGroups.isEmpty()) Text("No recommendations are available right now.", color = Color(0xFF92949D))
+                                recommendedGroups.forEach { group ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(group.provider.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                            Text("${group.playlists.size} playlists", style = MaterialTheme.typography.labelSmall, color = Color(0xFF92949D))
+                                        }
+                                        group.error?.let { Text("Unable to load: $it", color = MaterialTheme.colorScheme.error) }
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                            group.playlists.take(6).forEach { playlist ->
+                                                Card(
+                                                    modifier = Modifier.width(168.dp).clickable(enabled = !loadingPlaylist) {
+                                                        scope.launch {
+                                                            loadingPlaylist = true
+                                                            selectedPlaylist = playlist
+                                                            activeTab = "playlist"
+                                                            playlistTracks = emptyList()
+                                                            status = "Loading ${playlist.name}"
+                                                            try {
+                                                                playlistTracks = repository.playlistSongs(playlist)
+                                                                status = "Loaded ${playlistTracks.size} tracks."
+                                                            } catch (error: Exception) {
+                                                                status = "Playlist load failed: ${error.message ?: error.javaClass.simpleName}"
+                                                            } finally { loadingPlaylist = false }
+                                                        }
+                                                    },
+                                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1D23)),
+                                                    shape = RoundedCornerShape(13.dp)
+                                                ) {
+                                                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                        RemoteCover(playlist.cover, Modifier.fillMaxWidth().height(146.dp))
+                                                        Text(playlist.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                                                        Text("${playlist.creator.ifBlank { playlist.source }} · ${playlist.trackCount} tracks", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = Color(0xFF92949D))
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (activeTab == "playlist" && selectedPlaylist != null) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    RemoteCover(selectedPlaylist!!.cover, Modifier.size(204.dp))
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                        Text("PLAYLIST", style = MaterialTheme.typography.labelMedium, color = Color(0xFFFF7189))
+                                        Text(selectedPlaylist!!.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.headlineMedium)
+                                        Text(selectedPlaylist!!.description.ifBlank { selectedPlaylist!!.creator.ifBlank { selectedPlaylist!!.source } }, maxLines = 3, overflow = TextOverflow.Ellipsis, color = Color(0xFFB3B5BD), style = MaterialTheme.typography.bodyMedium)
+                                        Text("${playlistTracks.size} songs · ${selectedPlaylist!!.source}", style = MaterialTheme.typography.labelSmall, color = Color(0xFF92949D))
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Button(enabled = playlistTracks.isNotEmpty(), onClick = { scope.launch { playSequenceSong(0, playlistTracks, false) } }) { Text("▶ Play") }
+                                            Button(enabled = playlistTracks.isNotEmpty(), onClick = { enqueueSongs(playlistTracks) }) { Text("Add to Queue") }
+                                            Button(onClick = { activeTab = "discover" }) { Text("Back") }
+                                        }
+                                    }
+                                }
+                                Text("All Songs", style = MaterialTheme.typography.titleLarge)
+                                playlistTracks.forEachIndexed { index, song ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                            .background(if (currentSong?.key == song.key) Color(0xFF302028) else Color.Transparent)
+                                            .clickable { scope.launch { playSequenceSong(index, playlistTracks, false) } }
+                                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Text(if (currentSong?.key == song.key) "♫" else (index + 1).toString(), modifier = Modifier.width(24.dp), color = Color(0xFFFF7189))
+                                        RemoteCover(song.cover, Modifier.size(42.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(song.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = Color(0xFF92949D))
+                                        }
+                                        Text(song.source, style = MaterialTheme.typography.labelSmall, color = Color(0xFF92949D))
+                                        Button(onClick = { enqueueSongs(listOf(song)) }) { Text("+") }
+                                    }
+                                }
+                            }
+
+                            if (activeTab == "search") {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    OutlinedTextField(
+                                        value = query, onValueChange = { query = it },
+                                        modifier = Modifier.weight(1f), singleLine = true,
+                                        label = { Text("Song, artist or album") }
+                                    )
+                                    Button(enabled = !searching && query.isNotBlank(), onClick = {
+                                        scope.launch {
+                                            searching = true; status = "Searching music sources…"; results = emptyList()
+                                            try {
+                                                results = repository.search(query.trim())
+                                                status = "Found ${results.sumOf { it.songs.size }} tracks."
+                                            } catch (error: Exception) {
+                                                status = "Search failed: ${error.message ?: error.javaClass.simpleName}"
+                                            } finally { searching = false }
+                                        }
+                                    }) { Text(if (searching) "Searching…" else "Search") }
+                                }
+                                results.forEach { group ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(group.provider.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                            Text("${group.songs.size} results", style = MaterialTheme.typography.labelSmall, color = Color(0xFF92949D))
+                                        }
+                                        group.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                                        group.songs.take(30).forEach { song ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Color(0xFF191C22)).padding(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                            ) {
+                                                RemoteCover(song.cover, Modifier.size(46.dp))
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    Text(song.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = Color(0xFF92949D))
+                                                }
+                                                Text(song.source, style = MaterialTheme.typography.labelSmall, color = Color(0xFF92949D))
+                                                Button(onClick = { scope.launch { playSequenceSong(0, listOf(song), false, results.flatMap { it.songs }) } }) { Text("▶") }
+                                                Button(onClick = { enqueueSongs(listOf(song)) }) { Text("+") }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (activeTab == "queue") {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Up Next · ${queueSongs.size}", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                                    Button(enabled = queueSongs.isNotEmpty(), onClick = {
+                                        queueSongs = emptyList(); queueIndex = -1
+                                        if (activePlaybackIsQueue) { activePlaybackSongs = emptyList(); activePlaybackIndex = -1; activePlaybackIsQueue = false }
+                                    }) { Text("Clear Queue") }
+                                }
+                                if (queueSongs.isEmpty()) Text("Your queue is empty. Add songs from Search or playlists.")
+                                queueSongs.forEachIndexed { index, song ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                            .background(if (activePlaybackIsQueue && index == activePlaybackIndex) Color(0xFF302028) else Color.Transparent)
+                                            .padding(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        RemoteCover(song.cover, Modifier.size(42.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(song.subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = Color(0xFF92949D))
+                                        }
+                                        Button(onClick = { scope.launch { playSequenceSong(index, queueSongs, true) } }) { Text("Play") }
+                                        Button(onClick = {
+                                            queueSongs = queueSongs.filterIndexed { i, _ -> i != index }
+                                            if (queueIndex == index) queueIndex = -1
+                                        }) { Text("Remove") }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
-                Column(
-                    modifier = Modifier.weight(1f).fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                // A fixed-height mini-player: long titles are ellipsized and can never grow the bar.
+                Card(
+                    modifier = Modifier.fillMaxWidth().height(104.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF191B20))
                 ) {
-                    Column(
-                        modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(18.dp)
-                ) {
-                    Text(when (activeTab) { "discover" -> "为你发现"; "search" -> "搜索音乐"; "playlist" -> "歌单详情"; else -> "接下来播放" }, style = MaterialTheme.typography.headlineLarge, color = Color(0xFFFFFFFF))
-                    if (activeTab != "playlist") Text("网易云、QQ、酷我、Jamendo 与 Bilibili 多音源聚合；5sing 仅在播放失败时自动兜底。", style = MaterialTheme.typography.bodyLarge)
-
-                    if (activeTab == "discover") {
-                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF191B23))) {
-                        Column(modifier = Modifier.padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text("推荐歌单", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                                Button(enabled = !loadingRecommendations, onClick = { scope.launch { loadRecommendations() } }) { Text(if (loadingRecommendations) "刷新中…" else "刷新") }
-                            }
-                            if (loadingRecommendations) Text("正在加载各音源推荐歌单…")
-                            if (!loadingRecommendations && recommendedGroups.isEmpty()) Text("当前音源暂未返回推荐歌单。")
-                            recommendedGroups.forEach { group ->
-                                Text("${group.provider.name} · ${group.playlists.size} 张歌单", style = MaterialTheme.typography.titleMedium)
-                                group.error?.let { Text("加载失败：$it", color = MaterialTheme.colorScheme.error) }
-                                group.playlists.forEach { playlist ->
-                                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF20232A)).clickable(enabled = !loadingPlaylist) {
-                                        scope.launch {
-                                            loadingPlaylist = true; selectedPlaylist = playlist; activeTab = "playlist"; playlistTracks = emptyList()
-                                            status = "正在加载歌单：${playlist.name}"
-                                            try { playlistTracks = repository.playlistSongs(playlist); status = "歌单已加载，共 ${playlistTracks.size} 首。" }
-                                            catch (error: Exception) { playlistTracks = emptyList(); status = "歌单加载失败：${error.message ?: error.javaClass.simpleName}" }
-                                            finally { loadingPlaylist = false }
-                                        }
-                                    }.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        RemoteCover(playlist.cover, Modifier.size(64.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(playlist.name, style = MaterialTheme.typography.bodyLarge)
-                                            Text(listOf(playlist.creator, if (playlist.trackCount > 0) "${playlist.trackCount} 首" else "", playlist.source).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                                        }
-                                        Button(enabled = !loadingPlaylist, onClick = {
-                                            scope.launch {
-                                                loadingPlaylist = true
-                                                selectedPlaylist = playlist
-                                                activeTab = "playlist"
-                                                playlistTracks = emptyList()
-                                                status = "正在加载歌单：${playlist.name}"
-                                                try { playlistTracks = repository.playlistSongs(playlist); status = "歌单已加载，共 ${playlistTracks.size} 首。" }
-                                                catch (error: Exception) { playlistTracks = emptyList(); status = "歌单加载失败：${error.message ?: error.javaClass.simpleName}" }
-                                                finally { loadingPlaylist = false }
-                                            }
-                                        }) { Text("打开") }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    }
-
-                    if (activeTab == "playlist" && selectedPlaylist != null) {
-                        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF171A20))) {
-                            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    RemoteCover(selectedPlaylist!!.cover, Modifier.size(176.dp))
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
-                                        Text("PLAYLIST", style = MaterialTheme.typography.labelMedium, color = Color(0xFFFF8296))
-                                        Text(selectedPlaylist!!.name, style = MaterialTheme.typography.headlineMedium)
-                                        Text(selectedPlaylist!!.description.ifBlank { selectedPlaylist!!.creator.ifBlank { selectedPlaylist!!.source } }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text("${if (playlistTracks.isNotEmpty()) playlistTracks.size else selectedPlaylist!!.trackCount} 首歌曲 · ${selectedPlaylist!!.source}", style = MaterialTheme.typography.labelMedium)
-                                    }
-                                }
-                                if (loadingPlaylist) Text("正在加载歌单曲目…")
-                                if (!loadingPlaylist && playlistTracks.isEmpty()) Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(enabled = playlistTracks.isNotEmpty(), onClick = { scope.launch { playSequenceSong(0, playlistTracks, false) } }) { Text("播放全部") }
-                                    Button(enabled = playlistTracks.isNotEmpty(), onClick = { enqueueSongs(playlistTracks) }) { Text("全部加入队列") }
-                                    Button(onClick = { activeTab = "discover"; selectedPlaylist = null; playlistTracks = emptyList() }) { Text("返回推荐") }
-                                }
-                                playlistTracks.forEachIndexed { index, song ->
-                                    Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (currentSong?.key == song.key) Color(0xFF332129) else Color.Transparent).clickable { scope.launch { playSequenceSong(index, playlistTracks, false) } }.padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        Text(if (currentSong?.key == song.key) "♫" else "${index + 1}.", style = MaterialTheme.typography.labelMedium, color = Color(0xFFFF6B83))
-                                        RemoteCover(song.cover, Modifier.size(44.dp))
-                                        Column(modifier = Modifier.weight(1f)) { Text(song.title); Text(song.subtitle, style = MaterialTheme.typography.bodySmall) }
-                                        Button(onClick = { scope.launch { playSequenceSong(index, playlistTracks, false) } }) { Text("播放") }
-                                        Button(onClick = { enqueueSongs(listOf(song)) }) { Text("加入队列") }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (activeTab == "search") {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant
-                        )
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Text("跨平台音乐搜索", style = MaterialTheme.typography.titleLarge)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(
-                                    value = query,
-                                    onValueChange = { query = it },
-                                    modifier = Modifier.weight(1f),
-                                    singleLine = true,
-                                    label = { Text("歌曲、歌手或专辑") }
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Button(
-                                    enabled = !searching && query.isNotBlank(),
-                                    onClick = {
-                                        scope.launch {
-                                            searching = true
-                                            status = "正在查询音乐源…"
-                                            results = emptyList()
-                                            try {
-                                                results = repository.search(query.trim())
-                                                val count = results.sumOf { it.songs.size }
-                                                status = if (count > 0) "搜索完成，共找到 $count 首歌曲。" else "搜索完成，当前音源没有返回结果。"
-                                            } catch (error: Exception) {
-                                                status = "搜索失败：${error.message ?: error.javaClass.simpleName}"
-                                            } finally {
-                                                searching = false
-                                            }
-                                        }
-                                    }
-                                ) {
-                                    Text(if (searching) "搜索中…" else "搜索")
-                                }
-                            }
-                            Text(status, style = MaterialTheme.typography.bodyMedium)
-                            results.forEach { group ->
-                                Text(
-                                    "${group.provider.name} · ${group.songs.size} 首",
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                if (group.error != null) {
-                                    Text("音源错误：${group.error}", color = MaterialTheme.colorScheme.error)
-                                }
-                                group.songs.take(20).forEachIndexed { index, song ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF171A20)).padding(8.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        RemoteCover(song.cover, Modifier.size(46.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(song.title, style = MaterialTheme.typography.bodyLarge)
-                                            Text(song.subtitle, style = MaterialTheme.typography.bodySmall)
-                                        }
-                                        Button(onClick = {
-                                            scope.launch { playSequenceSong(0, listOf(song), false, results.flatMap { it.songs }) }
-                                        }) { Text("播放") }
-                                        Button(onClick = { enqueueSongs(listOf(song)) }) { Text("加入队列") }
-                                        Text(song.source, style = MaterialTheme.typography.labelSmall)
-                                    }
-                                }
-                            }
+                        RemoteCover(currentSong?.cover.orEmpty(), Modifier.size(62.dp))
+                        Column(modifier = Modifier.weight(1.15f), verticalArrangement = Arrangement.Center) {
+                            Text("NOW PLAYING", style = MaterialTheme.typography.labelSmall, color = Color(0xFFFF7189))
+                            Text(currentSong?.title ?: "Choose something to play", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                            Text(currentSong?.subtitle ?: "Your music will appear here", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = Color(0xFF92949D))
                         }
-                    }
-                    }
-                    if (activeTab == "queue") {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text("播放队列 · ${queueSongs.size} 首", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                                    Button(enabled = queueSongs.isNotEmpty(), onClick = { queueSongs = emptyList(); queueIndex = -1; if (activePlaybackIsQueue) { activePlaybackSongs = emptyList(); activePlaybackIndex = -1; activePlaybackIsQueue = false } }) { Text("清空队列") }
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Button(enabled = currentSong != null && activePlaybackIndex > 0, onClick = { scope.launch { playSequenceSong(activePlaybackIndex - 1, activePlaybackSongs, activePlaybackIsQueue) } }) { Text("◀") }
+                            Button(enabled = currentSong != null, onClick = { audioPlayer.toggle() }) { Text(if (playback.playing) "Ⅱ" else "▶") }
+                            Button(enabled = currentSong != null && activePlaybackSongs.size > 1, onClick = {
+                                val nextIndex = when {
+                                    shuffleEnabled && activePlaybackSongs.size > 1 -> (activePlaybackSongs.indices.filter { it != activePlaybackIndex }).random()
+                                    activePlaybackIndex < activePlaybackSongs.lastIndex -> activePlaybackIndex + 1
+                                    repeatMode == "列表循环" -> 0
+                                    else -> -1
                                 }
-                                if (queueSongs.isEmpty()) Text("播放队列为空。搜索或发现页的“播放”不会自动加入队列；使用“加入队列”手动添加。")
-                                queueSongs.forEachIndexed { index, song ->
-                                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Text(if (activePlaybackIsQueue && index == activePlaybackIndex) "▶" else "${index + 1}.")
-                                        Column(modifier = Modifier.weight(1f)) { Text(song.title); Text(song.subtitle, style = MaterialTheme.typography.bodySmall) }
-                                        Button(onClick = { scope.launch { playSequenceSong(index, queueSongs, true) } }) { Text("播放") }
-                                        Button(onClick = { queueSongs = queueSongs.filterIndexed { i, _ -> i != index }; if (queueIndex == index) queueIndex = -1 }) { Text("移除") }
-                                    }
-                                }
-                            }
+                                if (nextIndex >= 0) scope.launch { playSequenceSong(nextIndex, activePlaybackSongs, activePlaybackIsQueue) }
+                            }) { Text("▶|") }
+                            Button(enabled = currentSong != null, onClick = { stopPlayback() }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF353840))) { Text("■") }
                         }
-                    }
-
-
-                    }
-                                        if (currentSong != null) {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        Column(modifier = Modifier.weight(1.05f), verticalArrangement = Arrangement.Center) {
+                            Slider(
+                                value = seekPosition.coerceIn(0f, playback.durationMs.toFloat().coerceAtLeast(1f)),
+                                onValueChange = { seekPosition = it; audioPlayer.seekTo(it.toLong()) },
+                                valueRange = 0f..playback.durationMs.toFloat().coerceAtLeast(1f),
+                                enabled = playback.durationMs > 0 && playback.error == null
                             )
-                        ) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    RemoteCover(currentSong!!.cover, Modifier.size(58.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text("NOW PLAYING", style = MaterialTheme.typography.labelSmall, color = Color(0xFFFF8296))
-                                        Text(currentSong!!.title, style = MaterialTheme.typography.titleMedium)
-                                        Text(currentSong!!.subtitle, style = MaterialTheme.typography.bodySmall)
-                                    }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Button(enabled = activePlaybackIndex > 0, onClick = { scope.launch { playSequenceSong(activePlaybackIndex - 1, activePlaybackSongs, activePlaybackIsQueue) } }) { Text("上一首") }
-                                        Button(enabled = currentSong != null, onClick = { audioPlayer.toggle() }) { Text(if (playback.playing) "Ⅱ" else "▶") }
-                                        Button(enabled = activePlaybackIndex >= 0 && activePlaybackSongs.size > 1, onClick = {
-                                            val nextIndex = when {
-                                                shuffleEnabled && activePlaybackSongs.size > 1 -> (activePlaybackSongs.indices.filter { it != activePlaybackIndex }).random()
-                                                activePlaybackIndex < activePlaybackSongs.lastIndex -> activePlaybackIndex + 1
-                                                repeatMode == "列表循环" -> 0
-                                                else -> -1
-                                            }
-                                            if (nextIndex >= 0) scope.launch { playSequenceSong(nextIndex, activePlaybackSongs, activePlaybackIsQueue) }
-                                        }) { Text("下一首") }
-                                        Button(enabled = currentSong != null, onClick = { stopPlayback() }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF343740))) { Text("■ 停止") }
-                                    }
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Button(onClick = { shuffleEnabled = !shuffleEnabled }, colors = ButtonDefaults.buttonColors(containerColor = if (shuffleEnabled) Color(0xFFFF375F) else Color(0xFF30333B))) { Text(if (shuffleEnabled) "🔀 随机已开" else "🔀 随机播放") }
-                                    Button(onClick = { repeatMode = when (repeatMode) { "顺序播放" -> "列表循环"; "列表循环" -> "单曲循环"; else -> "顺序播放" } }, colors = ButtonDefaults.buttonColors(containerColor = if (repeatMode != "顺序播放") Color(0xFFFF375F) else Color(0xFF30333B))) { Text(when (repeatMode) { "单曲循环" -> "↻¹ 单曲循环"; "列表循环" -> "↻ 列表循环"; else -> "顺序播放" }) }
-                                }
-                                Slider(
-                                    value = seekPosition.coerceIn(
-                                        0f,
-                                        playback.durationMs.toFloat().coerceAtLeast(1f)
-                                    ),
-                                    onValueChange = {
-                                        seekPosition = it
-                                        audioPlayer.seekTo(it.toLong())
-                                    },
-                                    valueRange = 0f..playback.durationMs.toFloat().coerceAtLeast(1f),
-                                    enabled = playback.durationMs > 0 && playback.error == null
-                                )
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(formatTime(seekPosition.toLong()), style = MaterialTheme.typography.labelSmall)
-                                    Text(formatTime(playback.durationMs), style = MaterialTheme.typography.labelSmall)
-                                }
-                                playback.error?.let {
-                                    Text("播放错误：$it", color = MaterialTheme.colorScheme.error)
-                                }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(formatTime(seekPosition.toLong()), style = MaterialTheme.typography.labelSmall, color = Color(0xFF92949D))
+                                Text(formatTime(playback.durationMs), style = MaterialTheme.typography.labelSmall, color = Color(0xFF92949D))
+                            }
+                        }
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Button(onClick = { shuffleEnabled = !shuffleEnabled }) { Text(if (shuffleEnabled) "🔀" else "Shuffle") }
+                            Button(onClick = { repeatMode = when (repeatMode) { "顺序播放" -> "列表循环"; "列表循环" -> "单曲循环"; else -> "顺序播放" } }) {
+                                Text(when (repeatMode) { "单曲循环" -> "↻¹"; "列表循环" -> "↻"; else -> "↻̸" })
                             }
                         }
                     }
