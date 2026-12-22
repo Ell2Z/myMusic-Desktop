@@ -36,7 +36,7 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
 
     private fun webSearchUrl(type: String, keyword: String): String {
         val params = linkedMapOf(
-            "q" to keyword, "cursor" to "0", "count" to "30",
+            "q" to keyword, "cursor" to cursor, "count" to "30",
             "search_id" to UUID.randomUUID().toString(), "search_method" to "input",
             "debug_params" to "", "from_search_id" to "", "search_scene" to "",
             "aid" to "386088", "device_platform" to "web", "channel" to "pc_web"
@@ -45,7 +45,7 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
             params.entries.joinToString("&") { "${enc(it.key)}=${enc(it.value)}" }
     }
 
-    private suspend fun signedPcSearchBody(keyword: String): JsonObject? {
+    private suspend fun signedPcSearchBody(keyword: String, cursor: String = "0"): JsonObject? {
         val settings = settingsStore.load()
         val signerUrl = settings.sodaSignerUrl.trim()
         val signerToken = settings.sodaSignerToken.trim()
@@ -86,9 +86,9 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
         return NativeHttp.json.parseToJsonElement(response.body).jsonObject
     }
 
-    private suspend fun searchBody(type: String, keyword: String, cookie: String): JsonObject {
+    private suspend fun searchBody(type: String, keyword: String, cookie: String, cursor: String = "0"): JsonObject {
         try {
-            signedPcSearchBody(keyword)?.let { return it }
+            signedPcSearchBody(keyword, cursor)?.let { return it }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -96,7 +96,7 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
         }
         val webError = runCatching {
             NativeHttp.get(
-                webSearchUrl(type, keyword),
+                webSearchUrl(type, keyword).replace("cursor=0", "cursor=${enc(cursor)}"),
                 headers = mapOf("Accept" to "application/json"),
                 cookie = "",
                 userAgent = SODA_WEB_UA
@@ -128,7 +128,7 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
             "is_teen_mode" to "0", "sim_region" to "cn", "android_device_type" to "default",
             "iid" to "2204957404569386", "device_id" to "2204957404565290",
             "_rticket" to System.currentTimeMillis().toString(),
-            "q" to keyword, "cursor" to "0", "count" to "30", "aid" to "386088"
+            "q" to keyword, "cursor" to cursor, "count" to "30", "aid" to "386088"
         )
         val androidUrl = "https://api.qishui.com/luna/search/$type?" +
             params.entries.joinToString("&") { "${enc(it.key)}=${enc(it.value)}" }
@@ -149,19 +149,26 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
             group.jsonObject.array("data").mapNotNull { it.jsonObject.obj("entity") }
         }
 
-    override suspend fun searchSongs(cookie: String, keyword: String): List<Song> {
-        val root = searchBody("track", keyword, cookie)
+    data class SodaSongPage(val songs: List<Song>, val nextCursor: String?, val hasMore: Boolean)
+    data class SodaPlaylistPage(val playlists: List<Playlist>, val nextCursor: String?, val hasMore: Boolean)
+
+    suspend fun searchSongsPage(keyword: String, cursor: String = "0"): SodaSongPage {
+        val root = searchBody("track", keyword, "", cursor)
         val seen = mutableSetOf<String>()
-        return searchEntities(root).mapNotNull { entity ->
+        val songs = searchEntities(root).mapNotNull { entity ->
             val track = entity.obj("track") ?: return@mapNotNull null
             val song = trackToSong(track)
             if (song.id.isBlank() || !seen.add(song.id)) null else song
         }
+        val next = root.str("next_cursor").ifBlank { root.str("nextCursor") }
+        val more = root["has_more"]?.jsonPrimitive?.booleanOrNull
+            ?: root["hasMore"]?.jsonPrimitive?.booleanOrNull ?: (next.isNotBlank() && next != cursor)
+        return SodaSongPage(songs, next.takeIf { more && it.isNotBlank() && it != cursor }, more)
     }
 
-    override suspend fun searchPlaylists(cookie: String, keyword: String): List<Playlist> {
-        val root = searchBody("playlist", keyword, cookie)
-        return searchEntities(root).mapNotNull { entity ->
+    suspend fun searchPlaylistPage(keyword: String, cursor: String = "0"): SodaPlaylistPage {
+        val root = searchBody("playlist", keyword, "", cursor)
+        val playlists = searchEntities(root).mapNotNull { entity ->
             val item = entity.obj("playlist") ?: return@mapNotNull null
             val id = item.str("id")
             val name = item.str("title").ifBlank { item.str("public_title") }
@@ -177,7 +184,17 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
                 link = "https://www.qishui.com/playlist/$id"
             )
         }
+        val next = root.str("next_cursor").ifBlank { root.str("nextCursor") }
+        val more = root["has_more"]?.jsonPrimitive?.booleanOrNull
+            ?: root["hasMore"]?.jsonPrimitive?.booleanOrNull ?: (next.isNotBlank() && next != cursor)
+        return SodaPlaylistPage(playlists, next.takeIf { more && it.isNotBlank() && it != cursor }, more)
     }
+
+    override suspend fun searchSongs(cookie: String, keyword: String): List<Song> =
+        searchSongsPage(keyword).songs
+
+    override suspend fun searchPlaylists(cookie: String, keyword: String): List<Playlist> =
+        searchPlaylistPage(keyword).playlists
 
     override suspend fun recommendedPlaylists(cookie: String): List<Playlist> {
         val settings = settingsStore.load()
@@ -367,7 +384,6 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
     private suspend fun signedPcPlayerInfo(trackId: String, cookie: String): String {
         val settings = settingsStore.load()
         val signerUrl = settings.sodaSignerUrl.trim()
-        require(cookie.isNotBlank()) { "获取汽水会员整曲需要先配置登录 Cookie" }
         val signerToken = settings.sodaSignerToken.trim()
         val baseHeaders = linkedMapOf(
             "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/136.0.0.0 Safari/537.36 SodaMusic/3.2.1 Electron/36.4.0",
@@ -441,12 +457,10 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
     override suspend fun downloadUrl(cookie: String, song: Song, quality: AudioQuality): String {
         require(song.source == "soda") { "歌曲来源不是汽水音乐" }
         val trackId = song.extra["track_id"].orEmpty().ifBlank { song.id }
-        if (cookie.isNotBlank()) {
-            runCatching {
+        runCatching {
                 val playerInfo = signedPcPlayerInfo(trackId, cookie)
                 playbackFromPlayerInfo(trackId, playerInfo, cookie)
             }.onSuccess { return it }
-        }
         require(trackId.isNotBlank()) { "汽水歌曲缺少 track ID" }
         val url = "https://beta-luna.douyin.com/luna/h5/seo_track?track_id=${enc(trackId)}&device_platform=web"
         val root = NativeHttp.json.parseToJsonElement(NativeHttp.get(url, cookie = cookie, userAgent = SODA_WEB_UA)).jsonObject
