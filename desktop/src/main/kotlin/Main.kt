@@ -689,7 +689,7 @@ private fun MusicHome() {
                                     Button(onClick = { searchMode = "songs" }, enabled = searchMode != "songs") { Text("歌曲 · ${results.sumOf { it.songs.size }}") }
                                     Button(onClick = { searchMode = "playlists" }, enabled = searchMode != "playlists") { Text("歌单 · ${playlistSearchResults.sumOf { it.playlists.size }}") }
                                     Spacer(Modifier.weight(1f))
-                                    if (query.isNotBlank()) TextButton(onClick = { query = ""; results = emptyList(); playlistSearchResults = emptyList(); status = "输入歌曲、歌手或歌单名称开始搜索。" }) { Text("清空") }
+                                    if (query.isNotBlank()) Button(onClick = { query = ""; results = emptyList(); playlistSearchResults = emptyList(); status = "输入歌曲、歌手或歌单名称开始搜索。" }) { Text("清空") }
                                 }
                                 if (searchMode == "songs") {
                                 if (!searching && results.isNotEmpty() && results.all { it.songs.isEmpty() }) Text("各音源均未找到匹配歌曲。", color = mutedText)
