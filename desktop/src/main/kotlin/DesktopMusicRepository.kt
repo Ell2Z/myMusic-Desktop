@@ -34,52 +34,65 @@ class DesktopMusicRepository {
  ): ResolvedDesktopPlayback = withContext(Dispatchers.IO) {
   val titleKey = normalize(song.name)
   val artistKey = normalize(song.artist)
-  val matching = candidates.asSequence()
-   .filter { it.source != song.source && it.source !in excludedSources && normalize(it.name) == titleKey && titleKey.isNotBlank() }
-   .filter { candidate ->
-    val otherArtist = normalize(candidate.artist)
-    artistKey.isBlank() || otherArtist.isBlank() || artistKey == otherArtist || artistKey.contains(otherArtist) || otherArtist.contains(artistKey)
-   }
-   .distinctBy { it.source + ":" + it.id }
-   .toList()
-  val attempts = (if (song.source in excludedSources) emptyList() else listOf(song)) + matching
-  val errors = mutableListOf<String>()
-  for ((index, candidate) in attempts.withIndex()) {
-   try {
-    val provider = providers.firstOrNull { it.info.id == candidate.source } ?: error("找不到歌曲所属音源：" + candidate.source)
-    val url = provider.downloadUrl(cookie = "", song = candidate, quality = com.github.mytv.music.data.native.AudioQuality.Auto)
-    if (url.isBlank()) error("音源返回了空播放地址")
-    return@withContext ResolvedDesktopPlayback(candidate, url, index > 0)
-   } catch (cancelled: CancellationException) {
-    throw cancelled
-   } catch (error: Exception) {
-    errors += candidate.source + ": " + (error.message ?: error.javaClass.simpleName)
-   }
+  require(titleKey.isNotBlank()) { "歌曲标题为空，无法搜索替代音源" }
+  fun matches(candidate: Song): Boolean {
+   if (normalize(candidate.name) != titleKey) return false
+   val otherArtist = normalize(candidate.artist)
+   return artistKey.isBlank() || otherArtist.isBlank() || artistKey == otherArtist ||
+    artistKey.contains(otherArtist) || otherArtist.contains(artistKey)
   }
-  // 只有其他候选全部失败后才查询 5sing，避免常规播放增加额外网络请求。
+  val errors = mutableListOf<String>()
+  val tried = linkedSetOf<String>()
+  val localMatches = candidates.asSequence()
+   .filter { it.source !in excludedSources && it.key != song.key && matches(it) }
+   .distinctBy { it.key }.toList()
+  val attempts = (if (song.source !in excludedSources) listOf(song) else emptyList()) + localMatches
+  for ((index, candidate) in attempts.withIndex()) {
+   if (!tried.add(candidate.key)) continue
+   try {
+    val provider = providers.firstOrNull { it.info.id == candidate.source } ?: error("找不到音源：" + candidate.source)
+    val url = provider.downloadUrl(cookie = "", song = candidate, quality = com.github.mytv.music.data.native.AudioQuality.Auto)
+    if (url.isNotBlank()) return@withContext ResolvedDesktopPlayback(candidate, url, candidate.key != song.key)
+    error("音源返回空播放地址")
+   } catch (cancelled: CancellationException) { throw cancelled }
+   catch (error: Exception) { errors += candidate.source + ": " + (error.message ?: error.javaClass.simpleName) }
+  }
+
+  // 歌单通常只包含单一音源；原曲无法播放时，跨所有可搜索音源检索同名、同歌手版本。
+  val searched = coroutineScope {
+   providers.filter { it.info.search && it.info.id !in excludedSources }
+    .map { provider -> async(Dispatchers.IO) {
+     try { withTimeout(12_000) { provider.searchSongs(cookie = "", keyword = song.name).filter(::matches) } }
+     catch (cancelled: CancellationException) { throw cancelled }
+     catch (error: Exception) { errors += provider.info.id + " 搜索失败：" + (error.message ?: error.javaClass.simpleName); emptyList() }
+    } }.awaitAll().flatten()
+  }
+  for (candidate in searched.distinctBy { it.key }) {
+   if (!tried.add(candidate.key)) continue
+   try {
+    val provider = providers.firstOrNull { it.info.id == candidate.source } ?: continue
+    val url = provider.downloadUrl(cookie = "", song = candidate, quality = com.github.mytv.music.data.native.AudioQuality.Auto)
+    if (url.isNotBlank()) return@withContext ResolvedDesktopPlayback(candidate, url, true)
+    errors += candidate.source + ": 返回空播放地址"
+   } catch (cancelled: CancellationException) { throw cancelled }
+   catch (error: Exception) { errors += candidate.source + ": " + (error.message ?: error.javaClass.simpleName) }
+  }
+
+  // 5sing 保留为最终兜底源。
   if ("fivesing" !in excludedSources && song.source != "fivesing") {
    try {
-    val fallbackMatches = fivesingFallback.searchSongs(cookie = "", keyword = song.name)
-    val fallbackSong = fallbackMatches.asSequence()
-     .filter { normalize(it.name) == titleKey && titleKey.isNotBlank() }
-     .filter { candidate ->
-      val otherArtist = normalize(candidate.artist)
-      artistKey.isBlank() || otherArtist.isBlank() || artistKey == otherArtist || artistKey.contains(otherArtist) || otherArtist.contains(artistKey)
-     }
-     .firstOrNull()
-    if (fallbackSong != null) {
-     val url = fivesingFallback.downloadUrl(cookie = "", song = fallbackSong, quality = com.github.mytv.music.data.native.AudioQuality.Auto)
-     if (url.isNotBlank()) return@withContext ResolvedDesktopPlayback(fallbackSong, url, true)
-    } else {
-     errors += "fivesing: 未找到匹配歌曲"
+    val matches = fivesingFallback.searchSongs(cookie = "", keyword = song.name).filter(::matches)
+    for (candidate in matches) {
+     try {
+      val url = fivesingFallback.downloadUrl(cookie = "", song = candidate, quality = com.github.mytv.music.data.native.AudioQuality.Auto)
+      if (url.isNotBlank()) return@withContext ResolvedDesktopPlayback(candidate, url, true)
+     } catch (error: Exception) { errors += "fivesing: " + (error.message ?: error.javaClass.simpleName) }
     }
-   } catch (cancelled: CancellationException) {
-    throw cancelled
-   } catch (error: Exception) {
-    errors += "fivesing: " + (error.message ?: error.javaClass.simpleName)
-   }
+    if (matches.isEmpty()) errors += "fivesing: 未找到匹配歌曲"
+   } catch (cancelled: CancellationException) { throw cancelled }
+   catch (error: Exception) { errors += "fivesing: " + (error.message ?: error.javaClass.simpleName) }
   }
-  throw IllegalStateException("所有匹配音源均无法取得播放地址：" + errors.joinToString("；"))
+  throw IllegalStateException("原曲及跨音源替代均无法播放：" + errors.joinToString("；"))
  }
 
  private fun normalize(value: String): String = value.lowercase().filter { it.isLetterOrDigit() }
