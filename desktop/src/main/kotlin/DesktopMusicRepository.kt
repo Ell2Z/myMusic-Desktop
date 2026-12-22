@@ -10,6 +10,7 @@ import com.github.mytv.music.data.native.NetEaseSearchProvider
 import com.github.mytv.music.data.native.QQSearchProvider
 import com.github.mytv.music.data.native.ScriptSourceManager
 import com.github.mytv.music.data.native.SodaSearchProvider
+import com.github.mytv.music.settings.DesktopSettingsStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -22,17 +23,19 @@ data class DesktopProviderSearchResult(val provider:ProviderInfo,val songs:List<
 data class ResolvedDesktopPlayback(val song: Song, val url: String, val fallback: Boolean)
 
 class DesktopMusicRepository {
+ private val settingsStore = DesktopSettingsStore()
+ private fun cookieFor(source: String): String = if (source == "soda") settingsStore.load().sodaCookie else ""
  private val fivesingFallback = FivesingSearchProvider()
  private val scriptSources = ScriptSourceManager()
  private var providers: List<com.github.mytv.music.data.native.NativeProvider> = emptyList()
  init { reloadScriptProviders() }
  fun reloadScriptProviders() {
-  providers = listOf(NetEaseSearchProvider(), QQSearchProvider(), KuwoSearchProvider(), KugouSearchProvider(), MiguSearchProvider(), SodaSearchProvider(), fivesingFallback, BilibiliProvider()) + scriptSources.loadProviders()
+  providers = listOf(NetEaseSearchProvider(), QQSearchProvider(), KuwoSearchProvider(), KugouSearchProvider(), MiguSearchProvider(settingsStore), SodaSearchProvider(settingsStore), fivesingFallback, BilibiliProvider()) + scriptSources.loadProviders()
  }
  suspend fun providers():List<ProviderInfo> = providers.map{it.info}
  suspend fun playUrl(song:Song):String {
   val provider=providers.firstOrNull{it.info.id==song.source}?:error("找不到歌曲所属音源："+song.source)
-  return provider.downloadUrl(cookie="",song=song,quality=com.github.mytv.music.data.native.AudioQuality.Auto)
+  return provider.downloadUrl(cookie=cookieFor(provider.info.id),song=song,quality=com.github.mytv.music.data.native.AudioQuality.Auto)
  }
 
  suspend fun resolvePlayableSong(
@@ -59,7 +62,7 @@ class DesktopMusicRepository {
    if (!tried.add(candidate.key)) continue
    try {
     val provider = providers.firstOrNull { it.info.id == candidate.source } ?: error("找不到音源：" + candidate.source)
-    val url = provider.downloadUrl(cookie = "", song = candidate, quality = com.github.mytv.music.data.native.AudioQuality.Auto)
+    val url = provider.downloadUrl(cookie = cookieFor(candidate.source), song = candidate, quality = com.github.mytv.music.data.native.AudioQuality.Auto)
     if (url.isNotBlank()) return@withContext ResolvedDesktopPlayback(candidate, url, candidate.key != song.key)
     error("音源返回空播放地址")
    } catch (cancelled: CancellationException) { throw cancelled }
@@ -70,7 +73,7 @@ class DesktopMusicRepository {
   val searched = coroutineScope {
    providers.filter { it.info.search && it.info.id !in excludedSources }
     .map { provider -> async(Dispatchers.IO) {
-     try { withTimeout(12_000) { provider.searchSongs(cookie = "", keyword = song.name).filter(::matches) } }
+     try { withTimeout(12_000) { provider.searchSongs(cookie = cookieFor(provider.info.id), keyword = song.name).filter(::matches) } }
      catch (cancelled: CancellationException) { throw cancelled }
      catch (error: Exception) { errors += provider.info.id + " 搜索失败：" + (error.message ?: error.javaClass.simpleName); emptyList() }
     } }.awaitAll().flatten()
@@ -110,7 +113,7 @@ class DesktopMusicRepository {
 
  suspend fun recommendedPlaylists(): List<DesktopProviderPlaylists> = coroutineScope {
   providers.filter { it.info.recommendedPlaylists }.map { provider -> async(Dispatchers.IO) {
-   try { withTimeout(25_000) { DesktopProviderPlaylists(provider.info, provider.recommendedPlaylists(cookie = "")) } }
+   try { withTimeout(25_000) { DesktopProviderPlaylists(provider.info, provider.recommendedPlaylists(cookie = cookieFor(provider.info.id))) } }
    catch (cancelled: CancellationException) { throw cancelled }
    catch (error: Exception) { DesktopProviderPlaylists(provider.info, emptyList(), error.message ?: error.javaClass.simpleName) }
   } }.awaitAll()
@@ -119,13 +122,13 @@ class DesktopMusicRepository {
  suspend fun playlistSongs(playlist: Playlist): List<Song> = withContext(Dispatchers.IO) {
   val provider = providers.firstOrNull { it.info.id == playlist.source }
    ?: error("找不到歌单所属音源：" + playlist.source)
-  provider.playlistSongs(cookie = "", id = playlist.id)
+  provider.playlistSongs(cookie = cookieFor(provider.info.id), id = playlist.id)
  }
 
  suspend fun search(keyword:String):List<DesktopProviderSearchResult> = coroutineScope {
   require(keyword.isNotBlank()){"搜索内容不能为空"}
   providers.filter{it.info.search}.map{provider->async(Dispatchers.IO){
-   try { withTimeout(12_000){DesktopProviderSearchResult(provider.info,provider.searchSongs(cookie="",keyword=keyword.trim()))} }
+   try { withTimeout(12_000){DesktopProviderSearchResult(provider.info,provider.searchSongs(cookie=cookieFor(provider.info.id),keyword=keyword.trim()))} }
    catch(cancelled:CancellationException){throw cancelled}
    catch(error:Exception){DesktopProviderSearchResult(provider.info,emptyList(),error.message?:error.javaClass.simpleName)}
   }}.awaitAll()
