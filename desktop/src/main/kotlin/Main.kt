@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -266,8 +267,8 @@ private fun MusicHome() {
                                             Text("${group.playlists.size} playlists", style = MaterialTheme.typography.labelSmall, color = Color(0xFF92949D))
                                         }
                                         group.error?.let { Text("Unable to load: $it", color = MaterialTheme.colorScheme.error) }
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                            group.playlists.take(6).forEach { playlist ->
+                                        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                            group.playlists.take(12).forEach { playlist ->
                                                 Card(
                                                     modifier = Modifier.width(168.dp).clickable(enabled = !loadingPlaylist) {
                                                         scope.launch {
@@ -457,7 +458,7 @@ private fun MusicHome() {
                                 Text(formatTime(playback.durationMs), style = MaterialTheme.typography.labelSmall, color = Color(0xFF92949D))
                             }
                         }
-                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
                             Button(onClick = { shuffleEnabled = !shuffleEnabled }) { Text(if (shuffleEnabled) "🔀" else "Shuffle") }
                             Button(onClick = { repeatMode = when (repeatMode) { "顺序播放" -> "列表循环"; "列表循环" -> "单曲循环"; else -> "顺序播放" } }) {
                                 Text(when (repeatMode) { "单曲循环" -> "↻¹"; "列表循环" -> "↻"; else -> "↻̸" })
