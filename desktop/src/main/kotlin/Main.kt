@@ -56,6 +56,8 @@ private fun MusicHome() {
     var activePlaybackIsQueue by remember { mutableStateOf(false) }
     var playback by remember { mutableStateOf(DesktopAudioPlayer.Snapshot(false, 0, 0, null)) }
     var seekPosition by remember { mutableFloatStateOf(0f) }
+    var shuffleEnabled by remember { mutableStateOf(false) }
+    var repeatMode by remember { mutableStateOf("列表循环") }
     DisposableEffect(audioPlayer) { onDispose { audioPlayer.close() } }
     fun enqueueSongs(songs: List<com.github.mytv.music.data.Song>) {
         queueSongs = queueSongs + songs
@@ -69,8 +71,18 @@ private fun MusicHome() {
     }
     LaunchedEffect(repository) { loadRecommendations() }
     LaunchedEffect(audioPlayer) { while (true) { playback = audioPlayer.snapshot(); if (playback.durationMs > 0) seekPosition = playback.positionMs.toFloat(); delay(500) } }
+    fun stopPlayback() {
+        audioPlayer.stop()
+        currentSong = null
+        activePlaybackSongs = emptyList()
+        activePlaybackIndex = -1
+        activePlaybackIsQueue = false
+        queueIndex = -1
+        status = "播放已停止"
+    }
     suspend fun playSequenceSong(index: Int, songs: List<com.github.mytv.music.data.Song>, queuePlayback: Boolean, resolveCandidates: List<com.github.mytv.music.data.Song> = songs) {
         if (index !in songs.indices) { status = "播放队列已结束"; return }
+        audioPlayer.stop()
         val requestedSong = songs[index]
         activePlaybackSongs = songs; activePlaybackIndex = index; activePlaybackIsQueue = queuePlayback
         if (queuePlayback) queueSongs = songs
@@ -94,7 +106,20 @@ private fun MusicHome() {
                             status = "播放失败，已尝试可用匹配音源：" + (fallbackError.message ?: fallbackError.javaClass.simpleName)
                         }
                     } },
-                    onEnded = { scope.launch { val nextSongs = activePlaybackSongs; if (index + 1 < nextSongs.size) playSequenceSong(index + 1, nextSongs, activePlaybackIsQueue, nextSongs) else status = "播放结束" } }
+                    onEnded = { scope.launch {
+                        val nextSongs = activePlaybackSongs
+                        val currentIndex = activePlaybackIndex
+                        val nextIndex = when {
+                            nextSongs.isEmpty() -> -1
+                            repeatMode == "单曲循环" -> currentIndex
+                            shuffleEnabled && nextSongs.size > 1 -> (nextSongs.indices.filter { it != currentIndex }).random()
+                            currentIndex + 1 < nextSongs.size -> currentIndex + 1
+                            repeatMode == "列表循环" -> 0
+                            else -> -1
+                        }
+                        if (nextIndex >= 0) playSequenceSong(nextIndex, nextSongs, activePlaybackIsQueue, nextSongs)
+                        else { currentSong = null; status = "播放结束" }
+                    } }
                 )
             }
             attachPlayback(resolved.url, resolved.song)
@@ -102,7 +127,7 @@ private fun MusicHome() {
         } catch (error: Exception) { status = "无法播放：" + (error.message ?: error.javaClass.simpleName) }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFB7A4FF), onPrimary = Color(0xFF21163D), secondary = Color(0xFF8DE0C0), background = Color(0xFF101116), surface = Color(0xFF191B23), surfaceVariant = Color(0xFF242733), onSurface = Color(0xFFF1F0F7), onSurfaceVariant = Color(0xFFB6B8C5))) {
+    MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFFF375F), onPrimary = Color.White, secondary = Color(0xFFFF8A9D), background = Color(0xFF090A0D), surface = Color(0xFF14161B), surfaceVariant = Color(0xFF1D2027), onSurface = Color(0xFFF5F5F7), onSurfaceVariant = Color(0xFFA6A8B1))) {
         Surface(modifier = Modifier.fillMaxSize()) {
             Row(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 18.dp),
@@ -111,15 +136,15 @@ private fun MusicHome() {
                 Card(
                     modifier = Modifier.width(224.dp).fillMaxHeight(),
                     shape = RoundedCornerShape(26.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF171920))
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF111318))
                 ) {
                     Column(
                         modifier = Modifier.padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(18.dp)
                     ) {
-                        Text("myMusic", style = MaterialTheme.typography.headlineMedium, color = Color(0xFFB7A4FF))
+                        Text("myMusic", style = MaterialTheme.typography.headlineMedium, color = Color(0xFFFF375F))
                         Text("YOUR MUSIC, YOUR WAY", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Button(onClick = { activeTab = "discover"; selectedPlaylist = null; playlistTracks = emptyList() }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = if (activeTab == "discover") Color(0xFFB7A4FF) else Color(0xFF252833), contentColor = if (activeTab == "discover") Color(0xFF21163D) else Color(0xFFE5E3ED))) { Text("⌂    发现音乐") }
+                        Button(onClick = { activeTab = "discover"; selectedPlaylist = null; playlistTracks = emptyList() }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = if (activeTab == "discover") Color(0xFFB7A4FF) else Color(0xFF20232A), contentColor = if (activeTab == "discover") Color.White else Color(0xFFF1F1F4))) { Text("⌂    发现音乐") }
                         if (selectedPlaylist != null) Button(onClick = { activeTab = "playlist" }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = if (activeTab == "playlist") Color(0xFFB7A4FF) else Color(0xFF252833), contentColor = if (activeTab == "playlist") Color(0xFF21163D) else Color(0xFFE5E3ED))) { Text("♫    当前歌单") }
                         Button(onClick = { activeTab = "search" }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = if (activeTab == "search") Color(0xFFB7A4FF) else Color(0xFF252833), contentColor = if (activeTab == "search") Color(0xFF21163D) else Color(0xFFE5E3ED))) { Text("⌕    搜索音乐") }
                         Button(onClick = { activeTab = "queue" }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = if (activeTab == "queue") Color(0xFFB7A4FF) else Color(0xFF252833), contentColor = if (activeTab == "queue") Color(0xFF21163D) else Color(0xFFE5E3ED))) { Text("≡    播放队列  ·  ${queueSongs.size}") }
@@ -136,7 +161,7 @@ private fun MusicHome() {
                         modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
-                    Text(when (activeTab) { "discover" -> "为你发现"; "search" -> "搜索音乐"; "playlist" -> "歌单详情"; else -> "接下来播放" }, style = MaterialTheme.typography.headlineLarge, color = Color(0xFFF5F2FF))
+                    Text(when (activeTab) { "discover" -> "为你发现"; "search" -> "搜索音乐"; "playlist" -> "歌单详情"; else -> "接下来播放" }, style = MaterialTheme.typography.headlineLarge, color = Color(0xFFFFFFFF))
                     if (activeTab != "playlist") Text("网易云、QQ、酷我、Jamendo 与 Bilibili 多音源聚合；5sing 仅在播放失败时自动兜底。", style = MaterialTheme.typography.bodyLarge)
 
                     if (activeTab == "discover") {
@@ -178,7 +203,7 @@ private fun MusicHome() {
                     }
 
                     if (activeTab == "playlist" && selectedPlaylist != null) {
-                        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF20232D))) {
+                        Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF171A20))) {
                             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(selectedPlaylist!!.name, style = MaterialTheme.typography.headlineSmall)
                                 Text("${selectedPlaylist!!.creator.ifBlank { selectedPlaylist!!.source }} · ${if (playlistTracks.isNotEmpty()) "${playlistTracks.size} 首" else if (selectedPlaylist!!.trackCount > 0) "${selectedPlaylist!!.trackCount} 首" else "歌单详情"}", style = MaterialTheme.typography.bodyMedium)
@@ -319,9 +344,14 @@ private fun MusicHome() {
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Button(enabled = activePlaybackIndex > 0, onClick = { scope.launch { playSequenceSong(activePlaybackIndex - 1, activePlaybackSongs, activePlaybackIsQueue) } }) { Text("上一首") }
-                                        Button(enabled = playback.error == null, onClick = { audioPlayer.toggle() }) { Text(if (playback.playing) "暂停" else "继续") }
+                                        Button(enabled = currentSong != null, onClick = { audioPlayer.toggle() }) { Text(if (playback.playing) "Ⅱ" else "▶") }
                                         Button(enabled = activePlaybackIndex >= 0 && activePlaybackIndex < activePlaybackSongs.lastIndex, onClick = { scope.launch { playSequenceSong(activePlaybackIndex + 1, activePlaybackSongs, activePlaybackIsQueue) } }) { Text("下一首") }
+                                        Button(enabled = currentSong != null, onClick = { stopPlayback() }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF343740))) { Text("■ 停止") }
                                     }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Button(onClick = { shuffleEnabled = !shuffleEnabled }, colors = ButtonDefaults.buttonColors(containerColor = if (shuffleEnabled) Color(0xFFFF375F) else Color(0xFF30333B))) { Text(if (shuffleEnabled) "🔀 随机已开" else "🔀 随机播放") }
+                                    Button(onClick = { repeatMode = when (repeatMode) { "顺序播放" -> "列表循环"; "列表循环" -> "单曲循环"; else -> "顺序播放" } }, colors = ButtonDefaults.buttonColors(containerColor = if (repeatMode != "顺序播放") Color(0xFFFF375F) else Color(0xFF30333B))) { Text(when (repeatMode) { "单曲循环" -> "↻¹ 单曲循环"; "列表循环" -> "↻ 列表循环"; else -> "顺序播放" }) }
                                 }
                                 Slider(
                                     value = seekPosition.coerceIn(
