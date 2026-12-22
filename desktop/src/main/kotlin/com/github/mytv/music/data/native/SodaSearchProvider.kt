@@ -517,24 +517,27 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
         }
         val target = cacheDir.resolve("$safeId-$bitrate.$extension")
         if (Files.isRegularFile(target) && Files.size(target) > 4096L) return target.toUri().toString()
-        val response = NativeHttp.getResponse(
-            streamUrl,
-            headers = mapOf("Accept" to "*/*", "Referer" to "https://www.qishui.com/"),
-            cookie = cookie,
-            userAgent = SODA_WEB_UA,
-            binary = true
-        )
-        require(response.code in 200..299 && response.bytes.isNotEmpty()) {
-            "汽水音频下载失败：HTTP ${response.code}"
-        }
-        val plain = SodaDecrypt.decryptAudio(response.bytes, playAuth)
-        require(plain.size > 4096) { "汽水音频解密结果异常（文件过短）" }
-        val temp = cacheDir.resolve("$safeId-$bitrate.tmp")
-        Files.write(temp, plain)
+        val encryptedTemp = cacheDir.resolve("$safeId-$bitrate.enc.tmp")
+        val decryptedTemp = cacheDir.resolve("$safeId-$bitrate.dec.tmp")
         try {
-            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        } catch (_: Exception) {
-            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING)
+            val downloaded = NativeHttp.downloadToFile(
+                streamUrl,
+                encryptedTemp,
+                headers = mapOf("Accept" to "*/*", "Referer" to "https://www.qishui.com/"),
+                cookie = cookie,
+                userAgent = SODA_WEB_UA
+            )
+            require(downloaded > 4096L) { "汽水音频下载失败：文件过短（$downloaded bytes）" }
+            SodaDecrypt.decryptAudioFile(encryptedTemp, playAuth, decryptedTemp)
+            require(Files.size(decryptedTemp) > 4096L) { "汽水音频解密结果异常（文件过短）" }
+            try {
+                Files.move(decryptedTemp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: Exception) {
+                Files.move(decryptedTemp, target, StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally {
+            Files.deleteIfExists(encryptedTemp)
+            Files.deleteIfExists(decryptedTemp)
         }
         return target.toUri().toString()
     }
