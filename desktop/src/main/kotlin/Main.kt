@@ -404,7 +404,15 @@ private fun MusicHome() {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Button(enabled = activePlaybackIndex > 0, onClick = { scope.launch { playSequenceSong(activePlaybackIndex - 1, activePlaybackSongs, activePlaybackIsQueue) } }) { Text("上一首") }
                                         Button(enabled = currentSong != null, onClick = { audioPlayer.toggle() }) { Text(if (playback.playing) "Ⅱ" else "▶") }
-                                        Button(enabled = activePlaybackIndex >= 0 && activePlaybackIndex < activePlaybackSongs.lastIndex, onClick = { scope.launch { playSequenceSong(activePlaybackIndex + 1, activePlaybackSongs, activePlaybackIsQueue) } }) { Text("下一首") }
+                                        Button(enabled = activePlaybackIndex >= 0 && activePlaybackSongs.size > 1, onClick = {
+                                            val nextIndex = when {
+                                                shuffleEnabled && activePlaybackSongs.size > 1 -> (activePlaybackSongs.indices.filter { it != activePlaybackIndex }).random()
+                                                activePlaybackIndex < activePlaybackSongs.lastIndex -> activePlaybackIndex + 1
+                                                repeatMode == "列表循环" -> 0
+                                                else -> -1
+                                            }
+                                            if (nextIndex >= 0) scope.launch { playSequenceSong(nextIndex, activePlaybackSongs, activePlaybackIsQueue) }
+                                        }) { Text("下一首") }
                                         Button(enabled = currentSong != null, onClick = { stopPlayback() }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF343740))) { Text("■ 停止") }
                                     }
                                 }
