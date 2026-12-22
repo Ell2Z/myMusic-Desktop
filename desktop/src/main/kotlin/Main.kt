@@ -144,6 +144,7 @@ private fun MusicHome() {
     var playlistTracks by remember { mutableStateOf<List<com.github.mytv.music.data.Song>>(emptyList()) }
     var loadingPlaylist by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
+    var searchMode by remember { mutableStateOf("songs") }
     var status by remember { mutableStateOf("输入歌曲、歌手或专辑名称开始搜索。") }
     val repository = remember { DesktopMusicRepository() }
     val settingsStore = remember { DesktopSettingsStore() }
@@ -684,6 +685,14 @@ private fun MusicHome() {
                                         }
                                     }) { Text(if (searching) "搜索中…" else "搜索") }
                                 }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Button(onClick = { searchMode = "songs" }, enabled = searchMode != "songs") { Text("歌曲 · ${results.sumOf { it.songs.size }}") }
+                                    Button(onClick = { searchMode = "playlists" }, enabled = searchMode != "playlists") { Text("歌单 · ${playlistSearchResults.sumOf { it.playlists.size }}") }
+                                    Spacer(Modifier.weight(1f))
+                                    if (query.isNotBlank()) TextButton(onClick = { query = ""; results = emptyList(); playlistSearchResults = emptyList(); status = "输入歌曲、歌手或歌单名称开始搜索。" }) { Text("清空") }
+                                }
+                                if (searchMode == "songs") {
+                                if (!searching && results.isNotEmpty() && results.all { it.songs.isEmpty() }) Text("各音源均未找到匹配歌曲。", color = mutedText)
                                 results.forEach { group ->
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -691,7 +700,7 @@ private fun MusicHome() {
                                             Text("${group.songs.size} 个结果", style = MaterialTheme.typography.labelSmall, color = Color(0xFF92949D))
                                         }
                                         group.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                                        group.songs.take(30).forEach { song ->
+                                        group.songs.forEach { song ->
                                             Row(
                                                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(cardBackground).padding(8.dp),
                                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -709,7 +718,7 @@ private fun MusicHome() {
                                     }
                                 }
 
-                            if (playlistSearchResults.any { it.playlists.isNotEmpty() || it.error != null }) {
+                            } else {\n                                if (!searching && playlistSearchResults.isNotEmpty() && playlistSearchResults.all { it.playlists.isEmpty() }) Text("各音源均未找到匹配歌单。", color = mutedText)\n                                if (playlistSearchResults.any { it.playlists.isNotEmpty() || it.error != null }) {
                                  Text("歌单", style = MaterialTheme.typography.titleLarge)
                                  playlistSearchResults.forEach { group ->
                                      if (group.playlists.isNotEmpty() || group.error != null) {
@@ -747,6 +756,7 @@ private fun MusicHome() {
                                          }
                                      }
                                  }
+                             }
                              }
                              }
                              if (activeTab == "queue") {
