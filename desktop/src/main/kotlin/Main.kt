@@ -160,6 +160,7 @@ private fun MusicHome() {
                                 Text("歌单：${selectedPlaylist!!.name}", style = MaterialTheme.typography.titleLarge)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(enabled = playlistTracks.isNotEmpty(), onClick = { scope.launch { playSequenceSong(0, playlistTracks, false) } }) { Text("播放全部") }
+                                    Button(enabled = playlistTracks.isNotEmpty(), onClick = { queueSongs = queueSongs + playlistTracks; status = "已将 ${playlistTracks.size} 首歌曲加入播放队列。" }) { Text("全部加入队列") }
                                     Button(onClick = { selectedPlaylist = null; playlistTracks = emptyList() }) { Text("收起") }
                                 }
                                 playlistTracks.forEachIndexed { index, song ->
@@ -167,6 +168,7 @@ private fun MusicHome() {
                                         Text("${index + 1}.", style = MaterialTheme.typography.labelMedium)
                                         Column(modifier = Modifier.weight(1f)) { Text(song.title); Text(song.subtitle, style = MaterialTheme.typography.bodySmall) }
                                         Button(onClick = { scope.launch { playSequenceSong(index, playlistTracks, false) } }) { Text("播放") }
+                                        Button(onClick = { queueSongs = queueSongs + song; status = "已加入播放队列：${song.title}" }) { Text("加入队列") }
                                     }
                                 }
                             }
