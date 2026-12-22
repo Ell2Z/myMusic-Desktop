@@ -293,7 +293,6 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
                 playbackFromPlayerInfo(trackId, playerInfo, cookie)
             }.onSuccess { return it }
         }
-        val trackId = song.extra["track_id"].orEmpty().ifBlank { song.id }
         require(trackId.isNotBlank()) { "汽水歌曲缺少 track ID" }
         val url = "https://beta-luna.douyin.com/luna/h5/seo_track?track_id=${enc(trackId)}&device_platform=web"
         val root = NativeHttp.json.parseToJsonElement(NativeHttp.get(url, cookie = cookie, userAgent = SODA_WEB_UA)).jsonObject
