@@ -1,0 +1,153 @@
+package com.github.mytv.music.data.native
+
+import com.github.mytv.music.data.Playlist
+import com.github.mytv.music.data.ProviderInfo
+import com.github.mytv.music.data.Song
+import kotlinx.serialization.json.*
+import java.net.URLEncoder
+import java.util.UUID
+
+private const val SODA_WEB_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/136.0.0.0 Safari/537.36"
+private const val SODA_ANDROID_UA = "com.luna.music/100198030 (Linux; U; Android 15; zh_CN_#Hans; ABR-AL80; Build/V417IR;tt-ok/3.12.13.19)"
+private const val SODA_IMAGE_BASE = "https://p3-luna.douyinpic.com/img/"
+
+class SodaSearchProvider : BaseNativeProvider(
+    ProviderInfo(
+        id = "soda", name = "汽水音乐", search = true, download = true,
+        searchPlaylist = true, loginRequired = false,
+        note = "支持公开歌曲搜索与可用的明文播放流；会员加密整曲需要官方签名器，当前桌面版暂不支持。"
+    )
+) {
+    private fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
+    private fun JsonObject.str(key: String): String = this[key]?.jsonPrimitive?.contentOrNull.orEmpty()
+    private fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
+    private fun JsonObject.array(key: String): JsonArray = this[key] as? JsonArray ?: JsonArray(emptyList())
+
+    private fun webSearchUrl(type: String, keyword: String): String {
+        val params = linkedMapOf(
+            "q" to keyword, "cursor" to "0", "count" to "30",
+            "search_id" to UUID.randomUUID().toString(), "search_method" to "input",
+            "debug_params" to "", "from_search_id" to "", "search_scene" to "",
+            "aid" to "386088", "device_platform" to "web", "channel" to "pc_web"
+        )
+        return "https://api.qishui.com/luna/pc/search/$type?" +
+            params.entries.joinToString("&") { "${enc(it.key)}=${enc(it.value)}" }
+    }
+
+    private suspend fun searchBody(type: String, keyword: String, cookie: String): JsonObject {
+        val body = NativeHttp.get(
+            webSearchUrl(type, keyword),
+            headers = mapOf("Accept" to "application/json"),
+            cookie = cookie,
+            userAgent = SODA_WEB_UA
+        )
+        val root = NativeHttp.json.parseToJsonElement(body).jsonObject
+        val status = root["status_code"]?.jsonPrimitive?.intOrNull ?: 0
+        if (status != 0) {
+            val message = root.obj("status_info")?.str("status_msg").orEmpty()
+            error("汽水搜索接口错误：$status $message")
+        }
+        return root
+    }
+
+    private fun searchEntities(root: JsonObject): List<JsonObject> =
+        root.array("result_groups").flatMap { group ->
+            group.jsonObject.array("data").mapNotNull { it.jsonObject.obj("entity") }
+        }
+
+    override suspend fun searchSongs(cookie: String, keyword: String): List<Song> {
+        val root = searchBody("track", keyword, cookie)
+        val seen = mutableSetOf<String>()
+        return searchEntities(root).mapNotNull { entity ->
+            val track = entity.obj("track") ?: return@mapNotNull null
+            val song = trackToSong(track)
+            if (song.id.isBlank() || !seen.add(song.id)) null else song
+        }
+    }
+
+    override suspend fun searchPlaylists(cookie: String, keyword: String): List<Playlist> {
+        val root = searchBody("playlist", keyword, cookie)
+        return searchEntities(root).mapNotNull { entity ->
+            val item = entity.obj("playlist") ?: return@mapNotNull null
+            val id = item.str("id")
+            val name = item.str("title").ifBlank { item.str("public_title") }
+            if (id.isBlank() || name.isBlank()) return@mapNotNull null
+            val owner = item.obj("owner")
+            val image = imageUrl(item.obj("url_cover"))
+            Playlist(
+                id = id, name = name, cover = image,
+                trackCount = item.obj("resource_cnt")?.let { it["track_cnt"]?.jsonPrimitive?.intOrNull } ?: item["count_tracks"]?.jsonPrimitive?.intOrNull ?: 0,
+                playCount = item["play_count"]?.jsonPrimitive?.longOrNull ?: 0L,
+                creator = owner?.str("public_name").orEmpty().ifBlank { owner?.str("nickname").orEmpty() },
+                description = item.str("desc"), source = "soda",
+                link = "https://www.qishui.com/playlist/$id"
+            )
+        }
+    }
+
+    private fun trackToSong(track: JsonObject): Song {
+        val id = track.str("id")
+        val artists = track.array("artists").mapNotNull { it.jsonObject.str("name").takeIf(String::isNotBlank) }
+        val album = track.obj("album")
+        val bitRates = track.array("bit_rates")
+        val best = bitRates.maxByOrNull { it.jsonObject["br"]?.jsonPrimitive?.intOrNull ?: 0 }?.jsonObject
+        val duration = track["duration"]?.jsonPrimitive?.intOrNull ?: 0
+        val size = best?.get("size")?.jsonPrimitive?.longOrNull ?: 0L
+        val bitrate = if (duration > 0 && size > 0) (size * 8 / 1000 / duration).toInt() else 0
+        val label = track.obj("label_info")
+        return Song(
+            id = id, name = track.str("name"), artist = artists.joinToString(" / "),
+            album = album?.str("name").orEmpty(), albumId = album?.str("id").orEmpty(),
+            duration = duration, size = size, bitrate = bitrate, source = "soda",
+            cover = imageUrl(album?.obj("url_cover")),
+            link = "https://www.qishui.com/track/$id",
+            extra = mapOf("track_id" to id, "is_vip" to (label?.str("is_vip").orEmpty())),
+            isVip = label?.get("is_vip")?.jsonPrimitive?.booleanOrNull ?: false
+        )
+    }
+
+    private fun imageUrl(image: JsonObject?): String {
+        if (image == null) return ""
+        val urls = image.array("urls")
+        val uri = image.str("uri")
+        val prefix = image.str("template_prefix")
+        if (uri.isNotBlank() && prefix.isNotBlank()) return "$SODA_IMAGE_BASE$uri~$prefix-resize:960:960.png"
+        var cover = urls.firstOrNull()?.jsonPrimitive?.contentOrNull.orEmpty()
+        if (uri.isNotBlank() && !cover.contains(uri)) cover += uri
+        if (cover.isNotBlank() && !cover.contains("~")) cover += "~c5_375x375.jpg"
+        return cover
+    }
+
+    override suspend fun downloadUrl(cookie: String, song: Song, quality: AudioQuality): String {
+        require(song.source == "soda") { "歌曲来源不是汽水音乐" }
+        val trackId = song.extra["track_id"].orEmpty().ifBlank { song.id }
+        require(trackId.isNotBlank()) { "汽水歌曲缺少 track ID" }
+        val url = "https://beta-luna.douyin.com/luna/h5/seo_track?track_id=${enc(trackId)}&device_platform=web"
+        val root = NativeHttp.json.parseToJsonElement(NativeHttp.get(url, cookie = cookie, userAgent = SODA_WEB_UA)).jsonObject
+        val status = root["status_code"]?.jsonPrimitive?.intOrNull ?: 0
+        if (status != 0) error("汽水歌曲详情接口错误：$status")
+        val player = root.obj("track_player")
+        val playerInfoUrl = player?.str("url_player_info").orEmpty()
+        if (playerInfoUrl.isNotBlank()) {
+            val infoRoot = NativeHttp.json.parseToJsonElement(NativeHttp.get(playerInfoUrl, cookie = cookie, userAgent = SODA_WEB_UA)).jsonObject
+            val infoList = infoRoot.obj("result")?.obj("data")?.array("play_info_list").orEmpty()
+            val candidates = infoList.mapNotNull { element ->
+                val info = element.jsonObject
+                val stream = info.str("main_play_url").ifBlank { info.str("backup_play_url") }
+                if (!stream.startsWith("http")) null else info to stream
+            }.sortedByDescending { (info, _) -> info["bitrate"]?.jsonPrimitive?.intOrNull ?: 0 }
+            for ((info, stream) in candidates) {
+                if (info.str("play_auth").isBlank()) return stream
+            }
+            if (candidates.isNotEmpty()) error("汽水返回的是加密音频流，桌面解密模块尚未接入")
+        }
+        val track = root.obj("seo_track")?.obj("track")
+        val direct = track?.obj("audio_info")?.array("play_info_list").orEmpty()
+            .mapNotNull { element ->
+                val info = element.jsonObject
+                val stream = info.str("main_play_url").ifBlank { info.str("backup_play_url") }
+                if (stream.startsWith("http") && info.str("play_auth").isBlank()) stream else null
+            }.firstOrNull()
+        return direct ?: throw IllegalStateException("汽水没有返回可直接播放的公开音频流")
+    }
+}
