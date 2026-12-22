@@ -35,18 +35,53 @@ class SodaSearchProvider : BaseNativeProvider(
     }
 
     private suspend fun searchBody(type: String, keyword: String, cookie: String): JsonObject {
-        val body = NativeHttp.get(
-            webSearchUrl(type, keyword),
-            headers = mapOf("Accept" to "application/json"),
-            cookie = cookie,
-            userAgent = SODA_WEB_UA
+        val webError = runCatching {
+            NativeHttp.get(
+                webSearchUrl(type, keyword),
+                headers = mapOf("Accept" to "application/json"),
+                cookie = cookie,
+                userAgent = SODA_WEB_UA
+            )
+        }.mapCatching { NativeHttp.json.parseToJsonElement(it).jsonObject }
+            .mapCatching { root ->
+                val status = root["status_code"]?.jsonPrimitive?.intOrNull ?: 0
+                if (status != 0) error("汽水 Web 搜索接口错误：$status")
+                root
+            }
+        if (webError.isSuccess) return webError.getOrThrow()
+
+        val params = linkedMapOf(
+            "device_platform" to "android", "os" to "android", "ssmix" to "a",
+            "cdid" to "46556f98-1720-4248-83da-62b74b60b46a",
+            "channel" to "xiaomi_8478_64", "aid" to "8478", "app_name" to "luna",
+            "version_code" to "100198030", "version_name" to "19.8.0",
+            "manifest_version_code" to "100198030", "update_version_code" to "100198030",
+            "resolution" to "1080*1920", "dpi" to "480", "device_type" to "ABR-AL80",
+            "device_brand" to "HUAWEI", "language" to "zh", "os_api" to "35",
+            "os_version" to "15", "ac" to "wifi", "device_model" to "ABR-AL80",
+            "save_power" to "0", "font_size" to "1.00", "luna_first_launch_apk_type" to "normal_apk",
+            "diversion_channel_name" to "xiaomi_8478_64", "is_car_play" to "0",
+            "battery" to "0.99", "network_speed" to "10156", "hybrid_version_code" to "100198030",
+            "tz_name" to "Asia/Shanghai", "tz_offset" to "28800",
+            "luna_register_time" to "1784311292", "package" to "com.luna.music",
+            "charge" to "0", "luna_apk_type" to "normal_apk", "output_device_type" to "Phone",
+            "volume" to "1.00", "brightness" to "0.08", "need_personal_recommend" to "1",
+            "is_teen_mode" to "0", "sim_region" to "cn", "android_device_type" to "default",
+            "iid" to "2204957404569386", "device_id" to "2204957404565290",
+            "_rticket" to System.currentTimeMillis().toString(),
+            "q" to keyword, "cursor" to "0", "count" to "30", "aid" to "386088"
         )
-        val root = NativeHttp.json.parseToJsonElement(body).jsonObject
+        val androidUrl = "https://api.qishui.com/luna/search/$type?" +
+            params.entries.joinToString("&") { "${enc(it.key)}=${enc(it.value)}" }
+        val androidBody = NativeHttp.get(
+            androidUrl,
+            headers = mapOf("content-type" to "application/json; charset=UTF-8"),
+            cookie = cookie,
+            userAgent = SODA_ANDROID_UA
+        )
+        val root = NativeHttp.json.parseToJsonElement(androidBody).jsonObject
         val status = root["status_code"]?.jsonPrimitive?.intOrNull ?: 0
-        if (status != 0) {
-            val message = root.obj("status_info")?.str("status_msg").orEmpty()
-            error("汽水搜索接口错误：$status $message")
-        }
+        if (status != 0) error("汽水 Android 搜索接口错误：$status（Web 回退原因：${webError.exceptionOrNull()?.message}）")
         return root
     }
 
