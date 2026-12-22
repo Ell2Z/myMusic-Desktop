@@ -9,12 +9,17 @@ import java.util.UUID
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.io.File
+import com.github.mytv.music.settings.DesktopSettingsStore
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import java.security.MessageDigest
 
 private const val SODA_WEB_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/136.0.0.0 Safari/537.36"
 private const val SODA_ANDROID_UA = "com.luna.music/100198030 (Linux; U; Android 15; zh_CN_#Hans; ABR-AL80; Build/V417IR;tt-ok/3.12.13.19)"
 private const val SODA_IMAGE_BASE = "https://p3-luna.douyinpic.com/img/"
 
-class SodaSearchProvider : BaseNativeProvider(
+class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = DesktopSettingsStore()) : BaseNativeProvider(
     ProviderInfo(
         id = "soda", name = "汽水音乐", search = true, download = true,
         searchPlaylist = true, loginRequired = false,
@@ -156,8 +161,138 @@ class SodaSearchProvider : BaseNativeProvider(
         return cover
     }
 
+    private data class SignedSodaRequest(val url: String, val headers: Map<String, String>, val deviceId: String)
+
+    private suspend fun signSodaRequest(
+        method: String,
+        requestUrl: String,
+        body: String,
+        headers: Map<String, String>,
+        signerUrl: String,
+        signerToken: String,
+    ): SignedSodaRequest {
+        val payload = buildJsonObject {
+            put("url", requestUrl)
+            put("method", method)
+            put("body", body)
+            put("ts_ms", System.currentTimeMillis())
+            putJsonObject("headers") { headers.forEach { (key, value) -> put(key, value) } }
+        }.toString()
+        val authHeaders = buildMap {
+            put("Content-Type", "application/json; charset=utf-8")
+            put("Accept", "application/json")
+            if (signerToken.isNotBlank()) put("Authorization", "Bearer $signerToken")
+        }
+        val raw = NativeHttp.postJson(signerUrl, payload, headers = authHeaders, userAgent = SODA_WEB_UA).body
+        val root = NativeHttp.json.parseToJsonElement(raw).jsonObject
+        if (root["ok"]?.jsonPrimitive?.booleanOrNull == false) {
+            error("汽水签名器拒绝请求：" + root.str("error").ifBlank { root.str("code") })
+        }
+        val signedHeaders = (root["headers"] as? JsonObject)?.mapNotNull { (key, value) ->
+            value.jsonPrimitive.contentOrNull?.takeIf { it.isNotBlank() }?.let { key to it }
+        }?.toMap().orEmpty()
+        val deviceId = root.str("device_id")
+        var signedUrl = requestUrl
+        val msToken = root.str("ms_token")
+        val aBogus = root.str("a_bogus")
+        if (msToken.isNotBlank() || aBogus.isNotBlank()) {
+            val additions = buildList {
+                if (msToken.isNotBlank()) add("msToken=${enc(msToken)}")
+                if (aBogus.isNotBlank()) add("a_bogus=${enc(aBogus)}")
+            }
+            signedUrl += (if (signedUrl.contains("?")) "&" else "?") + additions.joinToString("&")
+        }
+        require(signedHeaders.keys.any { it.equals("x-helios", true) } &&
+            signedHeaders.keys.any { it.equals("x-medusa", true) }) {
+            "汽水签名器未返回 x-helios / x-medusa"
+        }
+        return SignedSodaRequest(signedUrl, signedHeaders, deviceId)
+    }
+
+    private suspend fun signedPcPlayerInfo(trackId: String, cookie: String): String {
+        val settings = settingsStore.load()
+        val signerUrl = settings.sodaSignerUrl.trim()
+        require(signerUrl.isNotBlank()) { "尚未配置汽水签名器地址" }
+        require(cookie.isNotBlank()) { "获取汽水会员整曲需要先配置登录 Cookie" }
+        val signerToken = settings.sodaSignerToken.trim()
+        val baseHeaders = linkedMapOf(
+            "User-Agent" to "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/136.0.0.0 Safari/537.36 SodaMusic/3.2.1 Electron/36.4.0",
+            "Content-Type" to "application/json; charset=utf-8",
+            "Accept" to "application/json",
+            "x-luna-background-type" to "foreground",
+            "x-luna-is-background-req" to "0",
+            "x-luna-is-local-user" to "0",
+        )
+        val probeUrl = "https://api.qishui.com/luna/pc/track_v2?aid=386088&app_name=luna_pc&device_platform=windows"
+        val probe = signSodaRequest("POST", probeUrl, "", baseHeaders, signerUrl, signerToken)
+        val deviceId = probe.deviceId
+        require(deviceId.isNotBlank()) { "签名器没有返回 device_id，无法对齐汽水设备指纹" }
+
+        val params = linkedMapOf(
+            "aid" to "386088", "app_name" to "luna_pc", "region" to "cn",
+            "geo_region" to "cn", "os_region" to "cn", "sim_region" to "",
+            "device_id" to deviceId, "cdid" to "", "iid" to deviceId,
+            "version_name" to "3.3.0", "version_code" to "30030000",
+            "channel" to "official", "build_mode" to "master", "network_carrier" to "",
+            "ac" to "wifi", "tz_name" to "Asia/Shanghai", "resolution" to "",
+            "device_platform" to "windows", "device_type" to "Windows",
+            "os_version" to "Windows 11", "fp" to deviceId
+        )
+        val requestUrl = "https://api.qishui.com/luna/pc/track_v2?" +
+            params.toSortedMap().entries.joinToString("&") { "${enc(it.key)}=${enc(it.value)}" }
+        val body = """{"track_id":${JsonPrimitive(trackId).toString()},"media_type":"track","queue_type":"favorite_track_playlist","scene_name":"library"}"""
+        val headers = linkedMapOf(
+            "User-Agent" to baseHeaders.getValue("User-Agent"),
+            "Content-Type" to "application/json; charset=utf-8",
+            "Accept" to "application/json",
+            "X-SS-STUB" to MessageDigest.getInstance("MD5").digest(body.toByteArray()).joinToString("") { "%02X".format(it) },
+            "x-luna-background-type" to "foreground",
+            "x-luna-is-background-req" to "0",
+            "x-luna-is-local-user" to "0",
+            "Cookie" to cookie
+        )
+        val signed = signSodaRequest("POST", requestUrl, body, headers, signerUrl, signerToken)
+        headers.putAll(signed.headers)
+        val response = NativeHttp.postJson(signed.url, body, headers, cookie = cookie, userAgent = headers.getValue("User-Agent"))
+        val root = NativeHttp.json.parseToJsonElement(response.body).jsonObject
+        val status = root["status_code"]?.jsonPrimitive?.intOrNull ?: 0
+        if (status != 0) error("汽水会员取流接口错误：$status " + root.obj("status_info")?.str("status_msg").orEmpty())
+        val playerInfoUrl = root.obj("track_player")?.str("url_player_info").orEmpty()
+        require(playerInfoUrl.isNotBlank()) { "汽水会员取流没有返回 player_info 地址" }
+        return playerInfoUrl
+    }
+
+    private suspend fun playbackFromPlayerInfo(trackId: String, playerInfoUrl: String, cookie: String): String {
+        val root = NativeHttp.json.parseToJsonElement(
+            NativeHttp.get(playerInfoUrl, cookie = cookie, userAgent = SODA_ANDROID_UA)
+        ).jsonObject
+        val infos = root.obj("result")?.obj("data")?.array("play_info_list").orEmpty()
+        require(infos.isNotEmpty()) { "汽水没有返回播放音质列表" }
+        val candidates = infos.mapNotNull { element ->
+            val info = element.jsonObject
+            val stream = info.str("main_play_url").ifBlank { info.str("backup_play_url") }
+            if (stream.startsWith("http")) info to stream else null
+        }.sortedByDescending { (info, _) -> info["bitrate"]?.jsonPrimitive?.intOrNull ?: 0 }
+        for ((info, stream) in candidates) {
+            val auth = info.str("play_auth")
+            if (auth.isBlank()) return stream
+            return decryptToCache(
+                trackId, stream, auth, info.str("format").ifBlank { "m4a" },
+                info["bitrate"]?.jsonPrimitive?.intOrNull ?: 0, cookie
+            )
+        }
+        error("汽水播放列表没有有效地址")
+    }
+
     override suspend fun downloadUrl(cookie: String, song: Song, quality: AudioQuality): String {
         require(song.source == "soda") { "歌曲来源不是汽水音乐" }
+        val trackId = song.extra["track_id"].orEmpty().ifBlank { song.id }
+        if (cookie.isNotBlank() && settingsStore.load().sodaSignerUrl.isNotBlank()) {
+            runCatching {
+                val playerInfo = signedPcPlayerInfo(trackId, cookie)
+                playbackFromPlayerInfo(trackId, playerInfo, cookie)
+            }.onSuccess { return it }
+        }
         val trackId = song.extra["track_id"].orEmpty().ifBlank { song.id }
         require(trackId.isNotBlank()) { "汽水歌曲缺少 track ID" }
         val url = "https://beta-luna.douyin.com/luna/h5/seo_track?track_id=${enc(trackId)}&device_platform=web"
