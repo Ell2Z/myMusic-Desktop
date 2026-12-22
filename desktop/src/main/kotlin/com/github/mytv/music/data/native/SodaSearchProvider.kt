@@ -34,7 +34,7 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
     private fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
     private fun JsonObject.array(key: String): JsonArray = this[key] as? JsonArray ?: JsonArray(emptyList())
 
-    private fun webSearchUrl(type: String, keyword: String): String {
+    private fun webSearchUrl(type: String, keyword: String, cursor: String = "0"): String {
         val params = linkedMapOf(
             "q" to keyword, "cursor" to cursor, "count" to "30",
             "search_id" to UUID.randomUUID().toString(), "search_method" to "input",
@@ -67,7 +67,7 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
             "ac" to "wifi", "tz_name" to "Asia/Shanghai", "resolution" to "",
             "device_platform" to "windows", "device_type" to "Windows",
             "os_version" to "Windows 11", "fp" to identity.deviceId,
-            "q" to keyword, "cursor" to "0", "count" to "30",
+            "q" to keyword, "cursor" to cursor, "count" to "30",
             "search_id" to UUID.randomUUID().toString(), "search_method" to "input",
             "debug_params" to "", "from_search_id" to "", "search_scene" to "",
             "_rticket" to System.currentTimeMillis().toString()
@@ -96,7 +96,7 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
         }
         val webError = runCatching {
             NativeHttp.get(
-                webSearchUrl(type, keyword).replace("cursor=0", "cursor=${enc(cursor)}"),
+                webSearchUrl(type, keyword, cursor),
                 headers = mapOf("Accept" to "application/json"),
                 cookie = "",
                 userAgent = SODA_WEB_UA
