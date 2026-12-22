@@ -98,7 +98,7 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
             NativeHttp.get(
                 webSearchUrl(type, keyword),
                 headers = mapOf("Accept" to "application/json"),
-                cookie = cookie,
+                cookie = "",
                 userAgent = SODA_WEB_UA
             )
         }.mapCatching { NativeHttp.json.parseToJsonElement(it).jsonObject }
@@ -135,7 +135,7 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
         val androidBody = NativeHttp.get(
             androidUrl,
             headers = mapOf("content-type" to "application/json; charset=UTF-8"),
-            cookie = cookie,
+            cookie = "",
             userAgent = SODA_ANDROID_UA
         )
         val root = NativeHttp.json.parseToJsonElement(androidBody).jsonObject
