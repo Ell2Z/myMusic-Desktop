@@ -718,7 +718,9 @@ private fun MusicHome() {
                                     }
                                 }
 
-                            } else {\n                                if (!searching && playlistSearchResults.isNotEmpty() && playlistSearchResults.all { it.playlists.isEmpty() }) Text("各音源均未找到匹配歌单。", color = mutedText)\n                                if (playlistSearchResults.any { it.playlists.isNotEmpty() || it.error != null }) {
+                            } else {
+                                if (!searching && playlistSearchResults.isNotEmpty() && playlistSearchResults.all { it.playlists.isEmpty() }) Text("各音源均未找到匹配歌单。", color = mutedText)
+                                if (playlistSearchResults.any { it.playlists.isNotEmpty() || it.error != null }) {
                                  Text("歌单", style = MaterialTheme.typography.titleLarge)
                                  playlistSearchResults.forEach { group ->
                                      if (group.playlists.isNotEmpty() || group.error != null) {
