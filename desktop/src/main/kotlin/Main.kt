@@ -49,6 +49,8 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import com.github.mytv.music.data.native.ScriptSourceManager
+import javax.swing.JFileChooser
 
 
 private val coverHttpClient = OkHttpClient.Builder().callTimeout(java.time.Duration.ofSeconds(8)).build()
@@ -91,6 +93,11 @@ private fun MusicHome() {
     var searching by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("输入歌曲、歌手或专辑名称开始搜索。") }
     val repository = remember { DesktopMusicRepository() }
+    val sourceManager = remember { ScriptSourceManager() }
+    var sourceFiles by remember { mutableStateOf(sourceManager.listScripts()) }
+    var editingSourceId by remember { mutableStateOf("") }
+    var sourceEditor by remember { mutableStateOf("") }
+    var sourceMessage by remember { mutableStateOf("音源脚本保存在用户目录中，可独立备份和迁移。") }
     val scope = rememberCoroutineScope()
     val audioPlayer = remember { DesktopAudioPlayer() }
     var currentSong by remember { mutableStateOf<com.github.mytv.music.data.Song?>(null) }
@@ -264,6 +271,7 @@ private fun MusicHome() {
                         NavItem("搜索", "search", "⌕")
                         if (selectedPlaylist != null) NavItem("当前歌单", "playlist", "♫")
                         NavItem("播放队列", "queue", "≡")
+                        NavItem("音源管理", "sources", "⌘")
                         Spacer(Modifier.weight(1f))
                         Text("Windows 桌面版", style = MaterialTheme.typography.labelSmall, color = mutedText)
                     }
@@ -274,7 +282,7 @@ private fun MusicHome() {
                         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    when (activeTab) { "discover" -> "现在就听"; "search" -> "搜索"; "playlist" -> "歌单"; "allPlaylists" -> "全部歌单"; else -> "接下来播放" },
+                                    when (activeTab) { "discover" -> "现在就听"; "search" -> "搜索"; "playlist" -> "歌单"; "allPlaylists" -> "全部歌单"; "sources" -> "音源管理"; else -> "接下来播放" },
                                     style = MaterialTheme.typography.headlineLarge,
                                     color = if (darkMode) Color.White else Color(0xFF202127)
                                 )
@@ -293,6 +301,99 @@ private fun MusicHome() {
                         }
                         Spacer(Modifier.height(18.dp))
                         Column(modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+                            if (activeTab == "sources") {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = {
+                                        val chooser = JFileChooser()
+                                        chooser.fileFilter = javax.swing.filechooser.FileNameExtensionFilter("JavaScript 音源 (*.js)", "js")
+                                        if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
+                                            runCatching {
+                                                val imported = sourceManager.importScript(chooser.selectedFile)
+                                                sourceFiles = sourceManager.listScripts()
+                                                editingSourceId = imported.nameWithoutExtension
+                                                sourceEditor = sourceManager.readScript(editingSourceId)
+                                                repository.reloadScriptProviders()
+                                                sourceMessage = "已导入并加载：\${imported.name}"
+                                            }.onFailure { sourceMessage = "导入失败：\${it.message}" }
+                                        }
+                                    }) { Text("导入脚本") }
+                                    Button(enabled = editingSourceId.isNotBlank(), onClick = {
+                                        val chooser = JFileChooser()
+                                        chooser.selectedFile = java.io.File("\${editingSourceId}.js")
+                                        if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {
+                                            runCatching { sourceManager.exportScript(editingSourceId, chooser.selectedFile); sourceMessage = "导出成功。" }
+                                                .onFailure { sourceMessage = "导出失败：\${it.message}" }
+                                        }
+                                    }) { Text("导出当前") }
+                                    Button(onClick = {
+                                        editingSourceId = "my-source"
+                                        sourceEditor = """module.exports = {
+  id: "my-source",
+  name: "我的音源",
+  search: true,
+  download: true,
+  async searchSongs(keyword) { return []; },
+  async downloadUrl(song, quality) { return ""; }
+};"""
+                                        sourceMessage = "已创建模板。请实现搜索和播放地址解析后保存。"
+                                    }) { Text("新建模板") }
+                                }
+                                Text(sourceMessage, color = mutedText, style = MaterialTheme.typography.bodySmall)
+                                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
+                                    Column(modifier = Modifier.width(190.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("已安装音源", style = MaterialTheme.typography.titleMedium)
+                                        if (sourceFiles.isEmpty()) Text("尚未导入脚本", color = mutedText)
+                                        sourceFiles.forEach { file ->
+                                            Text(
+                                                file.nameWithoutExtension,
+                                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                                    .background(if (editingSourceId == file.nameWithoutExtension) selectedBackground else cardBackground)
+                                                    .clickable {
+                                                        editingSourceId = file.nameWithoutExtension
+                                                        sourceEditor = runCatching { sourceManager.readScript(editingSourceId) }.getOrDefault("")
+                                                        sourceMessage = "正在编辑：\${file.name}"
+                                                    }.padding(10.dp),
+                                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Button(enabled = editingSourceId.isNotBlank(), onClick = {
+                                            runCatching {
+                                                sourceManager.removeScript(editingSourceId)
+                                                sourceFiles = sourceManager.listScripts()
+                                                editingSourceId = ""
+                                                sourceEditor = ""
+                                                repository.reloadScriptProviders()
+                                                sourceMessage = "音源已删除并卸载。"
+                                            }.onFailure { sourceMessage = "删除失败：\${it.message}" }
+                                        }) { Text("删除音源") }
+                                    }
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(if (editingSourceId.isBlank()) "脚本编辑器" else "编辑：\${editingSourceId}.js", style = MaterialTheme.typography.titleMedium)
+                                        OutlinedTextField(
+                                            value = sourceEditor,
+                                            onValueChange = { sourceEditor = it },
+                                            modifier = Modifier.fillMaxWidth().height(390.dp),
+                                            placeholder = { Text("导入脚本或点击“新建模板”开始编写") },
+                                            minLines = 16
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Button(enabled = editingSourceId.isNotBlank() && sourceEditor.isNotBlank(), onClick = {
+                                                runCatching {
+                                                    sourceManager.saveScript(editingSourceId, sourceEditor)
+                                                    sourceFiles = sourceManager.listScripts()
+                                                    repository.reloadScriptProviders()
+                                                    sourceMessage = "保存成功，音源已重新加载。"
+                                                }.onFailure { sourceMessage = "保存失败：\${it.message}" }
+                                            }) { Text("验证并保存") }
+                                            Button(enabled = sourceEditor.isNotBlank(), onClick = {
+                                                runCatching { sourceManager.validate(sourceEditor); sourceMessage = "脚本结构验证通过。" }
+                                                    .onFailure { sourceMessage = "验证失败：\${it.message}" }
+                                            }) { Text("验证脚本") }
+                                        }
+                                    }
+                                }
+                            }
+
                             if (activeTab == "discover") {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text("为你推荐", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
