@@ -10,6 +10,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.io.File
 import com.github.mytv.music.settings.DesktopSettingsStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -44,7 +45,55 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
             params.entries.joinToString("&") { "${enc(it.key)}=${enc(it.value)}" }
     }
 
+    private suspend fun signedPcSearchBody(keyword: String): JsonObject? {
+        val settings = settingsStore.load()
+        val signerUrl = settings.sodaSignerUrl.trim()
+        val signerToken = settings.sodaSignerToken.trim()
+        val ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/136.0.0.0 Safari/537.36 SodaMusic/3.2.1 Electron/36.4.0"
+        val probeUrl = "https://api.qishui.com/luna/pc/track_v2?aid=386088&app_name=luna_pc&device_platform=windows"
+        val probeHeaders = mapOf(
+            "User-Agent" to ua, "Content-Type" to "application/json; charset=utf-8",
+            "Accept" to "application/json", "x-luna-background-type" to "foreground",
+            "x-luna-is-background-req" to "0", "x-luna-is-local-user" to "0"
+        )
+        val identity = signSodaRequest("POST", probeUrl, "", probeHeaders, signerUrl, signerToken)
+        require(identity.deviceId.isNotBlank()) { "汽水签名服务没有返回设备标识" }
+        val params = linkedMapOf(
+            "aid" to "386088", "app_name" to "luna_pc", "region" to "cn",
+            "geo_region" to "cn", "os_region" to "cn", "sim_region" to "",
+            "device_id" to identity.deviceId, "cdid" to "", "iid" to identity.deviceId,
+            "version_name" to "3.7.0", "version_code" to "30070000",
+            "channel" to "official", "build_mode" to "master", "network_carrier" to "",
+            "ac" to "wifi", "tz_name" to "Asia/Shanghai", "resolution" to "",
+            "device_platform" to "windows", "device_type" to "Windows",
+            "os_version" to "Windows 11", "fp" to identity.deviceId,
+            "q" to keyword, "cursor" to "0", "count" to "30",
+            "search_id" to UUID.randomUUID().toString(), "search_method" to "input",
+            "debug_params" to "", "from_search_id" to "", "search_scene" to "",
+            "_rticket" to System.currentTimeMillis().toString()
+        )
+        val requestUrl = "https://api.qishui.com/luna/pc/search/all?" +
+            params.toSortedMap().entries.joinToString("&") { "${enc(it.key)}=${enc(it.value)}" }
+        val headers = linkedMapOf(
+            "User-Agent" to ua, "Accept" to "application/json",
+            "Accept-Encoding" to "identity", "x-luna-background-type" to "foreground",
+            "x-luna-is-background-req" to "0", "x-luna-is-local-user" to "0"
+        )
+        val signed = signSodaRequest("GET", requestUrl, "", headers, signerUrl, signerToken)
+        headers.putAll(signed.headers)
+        val response = NativeHttp.getResponse(signed.url, headers, cookie = "", userAgent = ua)
+        if (response.body.isBlank() || response.body.contains("empty_search")) return null
+        return NativeHttp.json.parseToJsonElement(response.body).jsonObject
+    }
+
     private suspend fun searchBody(type: String, keyword: String, cookie: String): JsonObject {
+        try {
+            signedPcSearchBody(keyword)?.let { return it }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Keep the public web / Android search fallbacks if the signed PC endpoint is unavailable.
+        }
         val webError = runCatching {
             NativeHttp.get(
                 webSearchUrl(type, keyword),
