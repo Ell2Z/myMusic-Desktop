@@ -81,14 +81,14 @@ class DesktopMusicRepository {
   // 5sing 保留为最终兜底源。
   if ("fivesing" !in excludedSources && song.source != "fivesing") {
    try {
-    val matches = fivesingFallback.searchSongs(cookie = "", keyword = song.name).filter(::matches)
-    for (candidate in matches) {
+    val fivesingMatches = fivesingFallback.searchSongs(cookie = "", keyword = song.name).filter(::matches)
+    for (candidate in fivesingMatches) {
      try {
       val url = fivesingFallback.downloadUrl(cookie = "", song = candidate, quality = com.github.mytv.music.data.native.AudioQuality.Auto)
       if (url.isNotBlank()) return@withContext ResolvedDesktopPlayback(candidate, url, true)
      } catch (error: Exception) { errors += "fivesing: " + (error.message ?: error.javaClass.simpleName) }
     }
-    if (matches.isEmpty()) errors += "fivesing: 未找到匹配歌曲"
+    if (fivesingMatches.isEmpty()) errors += "fivesing: 未找到匹配歌曲"
    } catch (cancelled: CancellationException) { throw cancelled }
    catch (error: Exception) { errors += "fivesing: " + (error.message ?: error.javaClass.simpleName) }
   }
