@@ -1,4 +1,18 @@
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.jetbrains.skia.Image as SkiaImage
+import java.util.concurrent.ConcurrentHashMap
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +46,33 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+
+
+private val coverHttpClient = OkHttpClient.Builder().callTimeout(java.time.Duration.ofSeconds(8)).build()
+private val coverCache = ConcurrentHashMap<String, ImageBitmap>()
+
+@Composable
+private fun RemoteCover(url: String, modifier: Modifier = Modifier) {
+    var bitmap by remember(url) { mutableStateOf(coverCache[url]) }
+    LaunchedEffect(url) {
+        if (url.isNotBlank() && bitmap == null) {
+            bitmap = withContext(Dispatchers.IO) {
+                try {
+                    coverCache[url] ?: coverHttpClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                        if (!response.isSuccessful) null else response.body?.bytes()?.let { SkiaImage.makeFromEncoded(it).toComposeImageBitmap() }
+                    }?.also { coverCache[url] = it }
+                } catch (_: Exception) { null }
+            }
+        }
+    }
+    if (bitmap != null) {
+        Image(bitmap = bitmap!!, contentDescription = "专辑封面", modifier = modifier.clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+    } else {
+        Box(modifier = modifier.clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Color(0xFF7A1F35), Color(0xFF27202B), Color(0xFF161A24)))), contentAlignment = Alignment.Center) {
+            Text("♫", style = MaterialTheme.typography.headlineLarge, color = Color(0xFFFFB7C3))
+        }
+    }
+}
 
 @Composable
 private fun MusicHome() {
@@ -177,7 +218,16 @@ private fun MusicHome() {
                                 Text("${group.provider.name} · ${group.playlists.size} 张歌单", style = MaterialTheme.typography.titleMedium)
                                 group.error?.let { Text("加载失败：$it", color = MaterialTheme.colorScheme.error) }
                                 group.playlists.forEach { playlist ->
-                                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFF20232A)).clickable(enabled = !loadingPlaylist) {
+                                        scope.launch {
+                                            loadingPlaylist = true; selectedPlaylist = playlist; activeTab = "playlist"; playlistTracks = emptyList()
+                                            status = "正在加载歌单：${playlist.name}"
+                                            try { playlistTracks = repository.playlistSongs(playlist); status = "歌单已加载，共 ${playlistTracks.size} 首。" }
+                                            catch (error: Exception) { playlistTracks = emptyList(); status = "歌单加载失败：${error.message ?: error.javaClass.simpleName}" }
+                                            finally { loadingPlaylist = false }
+                                        }
+                                    }.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        RemoteCover(playlist.cover, Modifier.size(64.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(playlist.name, style = MaterialTheme.typography.bodyLarge)
                                             Text(listOf(playlist.creator, if (playlist.trackCount > 0) "${playlist.trackCount} 首" else "", playlist.source).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
@@ -205,8 +255,15 @@ private fun MusicHome() {
                     if (activeTab == "playlist" && selectedPlaylist != null) {
                         Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF171A20))) {
                             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Text(selectedPlaylist!!.name, style = MaterialTheme.typography.headlineSmall)
-                                Text("${selectedPlaylist!!.creator.ifBlank { selectedPlaylist!!.source }} · ${if (playlistTracks.isNotEmpty()) "${playlistTracks.size} 首" else if (selectedPlaylist!!.trackCount > 0) "${selectedPlaylist!!.trackCount} 首" else "歌单详情"}", style = MaterialTheme.typography.bodyMedium)
+                                Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    RemoteCover(selectedPlaylist!!.cover, Modifier.size(176.dp))
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                                        Text("PLAYLIST", style = MaterialTheme.typography.labelMedium, color = Color(0xFFFF8296))
+                                        Text(selectedPlaylist!!.name, style = MaterialTheme.typography.headlineMedium)
+                                        Text(selectedPlaylist!!.description.ifBlank { selectedPlaylist!!.creator.ifBlank { selectedPlaylist!!.source } }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("${if (playlistTracks.isNotEmpty()) playlistTracks.size else selectedPlaylist!!.trackCount} 首歌曲 · ${selectedPlaylist!!.source}", style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
                                 if (loadingPlaylist) Text("正在加载歌单曲目…")
                                 if (!loadingPlaylist && playlistTracks.isEmpty()) Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -215,8 +272,9 @@ private fun MusicHome() {
                                     Button(onClick = { activeTab = "discover"; selectedPlaylist = null; playlistTracks = emptyList() }) { Text("返回推荐") }
                                 }
                                 playlistTracks.forEachIndexed { index, song ->
-                                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Text("${index + 1}.", style = MaterialTheme.typography.labelMedium)
+                                    Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (currentSong?.key == song.key) Color(0xFF332129) else Color.Transparent).clickable { scope.launch { playSequenceSong(index, playlistTracks, false) } }.padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        Text(if (currentSong?.key == song.key) "♫" else "${index + 1}.", style = MaterialTheme.typography.labelMedium, color = Color(0xFFFF6B83))
+                                        RemoteCover(song.cover, Modifier.size(44.dp))
                                         Column(modifier = Modifier.weight(1f)) { Text(song.title); Text(song.subtitle, style = MaterialTheme.typography.bodySmall) }
                                         Button(onClick = { scope.launch { playSequenceSong(index, playlistTracks, false) } }) { Text("播放") }
                                         Button(onClick = { enqueueSongs(listOf(song)) }) { Text("加入队列") }
@@ -279,11 +337,11 @@ private fun MusicHome() {
                                 }
                                 group.songs.take(20).forEachIndexed { index, song ->
                                     Row(
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF171A20)).padding(8.dp),
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("${index + 1}.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        RemoteCover(song.cover, Modifier.size(46.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(song.title, style = MaterialTheme.typography.bodyLarge)
                                             Text(song.subtitle, style = MaterialTheme.typography.bodySmall)
@@ -337,8 +395,9 @@ private fun MusicHome() {
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
+                                    RemoteCover(currentSong!!.cover, Modifier.size(58.dp))
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("正在播放", style = MaterialTheme.typography.labelMedium)
+                                        Text("NOW PLAYING", style = MaterialTheme.typography.labelSmall, color = Color(0xFFFF8296))
                                         Text(currentSong!!.title, style = MaterialTheme.typography.titleMedium)
                                         Text(currentSong!!.subtitle, style = MaterialTheme.typography.bodySmall)
                                     }
