@@ -51,6 +51,20 @@ class ScriptSourceManager(
         return target
     }
 
+    fun saveScript(id: String, source: String): File {
+        require(id.matches(Regex("[a-zA-Z0-9._-]{1,64}"))) { "无效的音源 ID" }
+        validate(source)
+        val (declaredId, _) = readMetadata(source)
+        require(declaredId == id) { "脚本 ID 不允许在编辑时改变，请另存为新音源" }
+        return File(scriptDirectory(), "$id.js").also { it.writeText(source, Charsets.UTF_8) }
+    }
+
+    fun readScript(id: String): String {
+        require(id.matches(Regex("[a-zA-Z0-9._-]{1,64}")))
+        return File(scriptDirectory(), "$id.js").takeIf { it.isFile }?.readText(Charsets.UTF_8)
+            ?: throw IllegalArgumentException("找不到音源脚本：$id")
+    }
+
     fun exportScript(id: String, destination: File): File {
         require(id.matches(Regex("[a-zA-Z0-9._-]{1,64}")))
         val source = File(scriptDirectory(), "$id.js")
