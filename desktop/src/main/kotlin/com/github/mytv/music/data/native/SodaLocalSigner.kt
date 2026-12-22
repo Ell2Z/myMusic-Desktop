@@ -100,13 +100,15 @@ internal object SodaLocalSigner {
 
     private fun resolveRuntime(nodePath: String, clientDir: Path): String? {
         if (nodePath.isNotBlank() && Files.isRegularFile(Paths.get(nodePath.trim()))) return nodePath.trim()
+        // Prefer the bundled Electron runtime: its ABI matches the bundled bdms.node native module.
+        listOf("SodaMusic.exe", "Soda Music.exe").map { clientDir.resolve(it) }
+            .firstOrNull { Files.isRegularFile(it) }?.let { return it.toString() }
         val executable = if (System.getProperty("os.name").startsWith("Windows", true)) "node.exe" else "node"
         System.getenv("PATH").orEmpty().split(System.getProperty("path.separator")).forEach { folder ->
             val candidate = Paths.get(folder, executable)
             if (Files.isRegularFile(candidate)) return candidate.toString()
         }
-        return listOf("SodaMusic.exe", "Soda Music.exe").map { clientDir.resolve(it) }
-            .firstOrNull { Files.isRegularFile(it) }?.toString()
+        return null
     }
 
     private fun loadOrCreateDeviceId(): String {
