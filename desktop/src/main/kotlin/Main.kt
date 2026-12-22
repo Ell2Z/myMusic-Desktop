@@ -618,8 +618,9 @@ private fun MusicHome() {
                                             searching = true; status = "正在搜索各个音源…"; results = emptyList(); playlistSearchResults = emptyList()
                                             try {
                                                 results = repository.search(query.trim())
-                                                 playlistSearchResults = repository.searchPlaylists(query.trim())
-                                                 status = "找到 ${results.sumOf { it.songs.size }} 首歌曲、${playlistSearchResults.sumOf { it.playlists.size }} 个歌单。"
+                                                playlistSearchResults = repository.searchPlaylists(query.trim())
+                                                status = "找到 ${results.sumOf { it.songs.size }} 首歌曲、${playlistSearchResults.sumOf { it.playlists.size }} 个歌单。"
+                                            } catch (error: Exception) {
                                                 status = "搜索失败：${error.message ?: error.javaClass.simpleName}"
                                             } finally { searching = false }
                                         }
