@@ -51,6 +51,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.res.painterResource
@@ -145,6 +150,9 @@ private fun MusicHome() {
     var loadingPlaylist by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
     var searchMode by remember { mutableStateOf("songs") }
+    var sodaSongCursor by remember { mutableStateOf<String?>(null) }
+    var sodaPlaylistCursor by remember { mutableStateOf<String?>(null) }
+    var loadingMoreSearch by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("输入歌曲、歌手或专辑名称开始搜索。") }
     val repository = remember { DesktopMusicRepository() }
     val settingsStore = remember { DesktopSettingsStore() }
@@ -668,16 +676,52 @@ private fun MusicHome() {
                             if (activeTab == "search") {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     OutlinedTextField(
-                                        value = query, onValueChange = { query = it },
-                                        modifier = Modifier.weight(1f), singleLine = true,
-                                        label = { Text("歌曲、歌手或专辑") }
+                                        value = query,
+                                        onValueChange = { query = it },
+                                        modifier = Modifier.weight(1f).onPreviewKeyEvent { event ->
+                                            if (event.key == Key.Enter && event.type == KeyEventType.KeyUp && !searching && query.isNotBlank()) {
+                                                scope.launch {
+                                                    searching = true
+                                                    status = "正在搜索各个音源…"
+                                                    results = emptyList()
+                                                    playlistSearchResults = emptyList()
+                                                    sodaSongCursor = null
+                                                    sodaPlaylistCursor = null
+                                                    try {
+                                                        results = repository.search(query.trim())
+                                                        playlistSearchResults = repository.searchPlaylists(query.trim())
+                                                        val songPage = repository.sodaSearchSongsPage(query.trim())
+                                                        val playlistPage = repository.sodaSearchPlaylistPage(query.trim())
+                                                        sodaSongCursor = songPage.nextCursor
+                                                        sodaPlaylistCursor = playlistPage.nextCursor
+                                                        results = results.map { group -> if (group.provider.id == "soda") group.copy(songs = songPage.songs) else group }
+                                                        playlistSearchResults = playlistSearchResults.map { group -> if (group.provider.id == "soda") group.copy(playlists = playlistPage.playlists) else group }
+                                                        status = "找到 ${results.sumOf { it.songs.size }} 首歌曲、${playlistSearchResults.sumOf { it.playlists.size }} 个歌单。"
+                                                    } catch (error: Exception) { status = "搜索失败：${error.message ?: error.javaClass.simpleName}" }
+                                                    finally { searching = false }
+                                                }
+                                                true
+                                            } else false
+                                        },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(18.dp),
+                                        placeholder = { Text("搜索歌曲、歌手、专辑或歌单") },
+                                        leadingIcon = { Text("⌕", style = MaterialTheme.typography.headlineSmall, color = primaryAccent) },
+                                        trailingIcon = { if (query.isNotBlank()) Text("清除", modifier = Modifier.clickable { query = "" }.padding(horizontal = 8.dp), color = mutedText) }
                                     )
                                     Button(enabled = !searching && query.isNotBlank(), onClick = {
                                         scope.launch {
                                             searching = true; status = "正在搜索各个音源…"; results = emptyList(); playlistSearchResults = emptyList()
+                                            sodaSongCursor = null; sodaPlaylistCursor = null
                                             try {
                                                 results = repository.search(query.trim())
                                                 playlistSearchResults = repository.searchPlaylists(query.trim())
+                                                val songPage = repository.sodaSearchSongsPage(query.trim())
+                                                val playlistPage = repository.sodaSearchPlaylistPage(query.trim())
+                                                sodaSongCursor = songPage.nextCursor
+                                                sodaPlaylistCursor = playlistPage.nextCursor
+                                                results = results.map { group -> if (group.provider.id == "soda") group.copy(songs = songPage.songs) else group }
+                                                playlistSearchResults = playlistSearchResults.map { group -> if (group.provider.id == "soda") group.copy(playlists = playlistPage.playlists) else group }
                                                 status = "找到 ${results.sumOf { it.songs.size }} 首歌曲、${playlistSearchResults.sumOf { it.playlists.size }} 个歌单。"
                                             } catch (error: Exception) {
                                                 status = "搜索失败：${error.message ?: error.javaClass.simpleName}"
@@ -690,6 +734,34 @@ private fun MusicHome() {
                                     Button(onClick = { searchMode = "playlists" }, enabled = searchMode != "playlists") { Text("歌单 · ${playlistSearchResults.sumOf { it.playlists.size }}") }
                                     Spacer(Modifier.weight(1f))
                                     if (query.isNotBlank()) Button(onClick = { query = ""; results = emptyList(); playlistSearchResults = emptyList(); status = "输入歌曲、歌手或歌单名称开始搜索。" }) { Text("清空") }
+                                }
+                                if (searchMode == "songs" && sodaSongCursor != null) {
+                                    Button(enabled = !loadingMoreSearch && !searching, onClick = {
+                                        scope.launch {
+                                            loadingMoreSearch = true
+                                            try {
+                                                val page = repository.sodaSearchSongsPage(query.trim(), sodaSongCursor!!)
+                                                results = results.map { group -> if (group.provider.id == "soda") group.copy(songs = (group.songs + page.songs).distinctBy { it.key }) else group }
+                                                sodaSongCursor = page.nextCursor
+                                                status = "已加载更多汽水歌曲。"
+                                            } catch (error: Exception) { status = "汽水歌曲分页失败：${error.message}" }
+                                            finally { loadingMoreSearch = false }
+                                        }
+                                    }) { Text(if (loadingMoreSearch) "正在加载…" else "加载更多汽水歌曲") }
+                                }
+                                if (searchMode == "playlists" && sodaPlaylistCursor != null) {
+                                    Button(enabled = !loadingMoreSearch && !searching, onClick = {
+                                        scope.launch {
+                                            loadingMoreSearch = true
+                                            try {
+                                                val page = repository.sodaSearchPlaylistPage(query.trim(), sodaPlaylistCursor!!)
+                                                playlistSearchResults = playlistSearchResults.map { group -> if (group.provider.id == "soda") group.copy(playlists = (group.playlists + page.playlists).distinctBy { it.id }) else group }
+                                                sodaPlaylistCursor = page.nextCursor
+                                                status = "已加载更多汽水歌单。"
+                                            } catch (error: Exception) { status = "汽水歌单分页失败：${error.message}" }
+                                            finally { loadingMoreSearch = false }
+                                        }
+                                    }) { Text(if (loadingMoreSearch) "正在加载…" else "加载更多汽水歌单") }
                                 }
                                 if (searchMode == "songs") {
                                 if (!searching && results.isNotEmpty() && results.all { it.songs.isEmpty() }) Text("各音源均未找到匹配歌曲。", color = mutedText)
