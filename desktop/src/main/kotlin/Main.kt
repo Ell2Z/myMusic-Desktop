@@ -241,7 +241,7 @@ private fun MusicHome() {
                         verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
                         Text("myMusic", style = MaterialTheme.typography.headlineMedium, color = Color(0xFFFF375F))
-                        Text("随心聆听", style = MaterialTheme.typography.labelSmall, color = Color(0xFF858894))
+                        Text("随心聆听", style = MaterialTheme.typography.labelSmall, color = mutedText)
                         Spacer(Modifier.height(16.dp))
                         @Composable fun NavItem(label: String, tab: String, symbol: String) {
                             val selected = activeTab == tab
@@ -265,7 +265,7 @@ private fun MusicHome() {
                         if (selectedPlaylist != null) NavItem("当前歌单", "playlist", "♫")
                         NavItem("播放队列", "queue", "≡")
                         Spacer(Modifier.weight(1f))
-                        Text("Windows 桌面版", style = MaterialTheme.typography.labelSmall, color = Color(0xFF666A75))
+                        Text("Windows 桌面版", style = MaterialTheme.typography.labelSmall, color = mutedText)
                     }
 
                     Column(
@@ -276,7 +276,7 @@ private fun MusicHome() {
                                 Text(
                                     when (activeTab) { "discover" -> "现在就听"; "search" -> "搜索"; "playlist" -> "歌单"; "allPlaylists" -> "全部歌单"; else -> "接下来播放" },
                                     style = MaterialTheme.typography.headlineLarge,
-                                    color = Color.White
+                                    color = if (darkMode) Color.White else Color(0xFF202127)
                                 )
                                 Text(
                                     when (activeTab) {
@@ -286,7 +286,7 @@ private fun MusicHome() {
                                         "allPlaylists" -> "浏览该音源提供的全部歌单。"; else -> "管理接下来播放的歌曲。"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFF92949D)
+                                    color = mutedText
                                 )
                             }
                             Text(status, modifier = Modifier.width(300.dp), maxLines = 2, style = MaterialTheme.typography.labelSmall, color = Color(0xFF92949D))
@@ -338,7 +338,7 @@ private fun MusicHome() {
                                                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                         RemoteCover(playlist.cover, Modifier.fillMaxWidth().height(146.dp))
                                                         Text(playlist.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                                                        Text("${playlist.creator.ifBlank { playlist.source }} · ${playlist.trackCount} tracks", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = Color(0xFF92949D))
+                                                        Text("${playlist.creator.ifBlank { playlist.source }} · ${playlist.trackCount} 首歌曲", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = Color(0xFF92949D))
                                                     }
                                                 }
                                             }
