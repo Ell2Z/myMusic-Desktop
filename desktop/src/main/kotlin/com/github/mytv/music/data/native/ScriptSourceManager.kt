@@ -207,7 +207,7 @@ private class RhinoScriptRuntime(private val json: Json) {
             }.toTypedArray()
             val result = function.call(context, scope, exported, jsArgs)
             ScriptableObject.putProperty(scope, "resultValue", result)
-            return if (result == null || result == org.mozilla.javascript.Undefined.instance) "[]" else
+            return if (result == null || result == org.mozilla.javascript.Undefined.instance) { if (method == "downloadUrl") "" else "[]" } else
                 Context.toString(context.evaluateString(scope, "JSON.stringify(resultValue)", "serialize.js", 1, null))
         } finally {
             Context.exit()
