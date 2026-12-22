@@ -1,0 +1,74 @@
+name: Windows Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: "Release tag (for example v0.1.1)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    name: Build Windows installer and portable package
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Build installers and portable app image
+        shell: pwsh
+        run: .\gradlew.bat -p desktop packageMsi packageExe createDistributable --no-daemon
+
+      - name: Package portable ZIP
+        shell: pwsh
+        run: |
+          $appRoot = "desktop/build/compose/binaries/main/app/myMusic"
+          if (!(Test-Path $appRoot)) {
+            Get-ChildItem "desktop/build/compose/binaries/main" -Recurse -Depth 3 | Select-Object FullName
+            throw "Compose app image was not found at $appRoot"
+          }
+          @"
+          myMusic Windows Portable
+          ========================
+
+          Extract this folder anywhere and run myMusic.exe.
+          No installation or administrator permission is required.
+          User settings, source scripts and cache remain in %USERPROFILE%\.mymusic
+          and are not removed when this folder is replaced during an update.
+          "@ | Set-Content -Encoding UTF8 "$appRoot/PORTABLE-README.txt"
+          Compress-Archive -Path "$appRoot/*" -DestinationPath "myMusic-Windows-x64-Portable.zip" -Force
+
+      - name: Select release tag
+        id: release
+        shell: pwsh
+        run: |
+          $tag = "${{ inputs.tag_name }}"
+          if ([string]::IsNullOrWhiteSpace($tag)) { $tag = "${{ github.ref_name }}" }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release.outputs.tag }}
+          name: myMusic ${{ steps.release.outputs.tag }}
+          generate_release_notes: true
+          files: |
+            desktop/build/compose/binaries/main/msi/*.msi
+            desktop/build/compose/binaries/main/exe/*.exe
+            myMusic-Windows-x64-Portable.zip
