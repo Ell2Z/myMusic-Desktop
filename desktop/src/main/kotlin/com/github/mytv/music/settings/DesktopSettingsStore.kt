@@ -13,6 +13,8 @@ data class DesktopAppSettings(
     val sodaCookie: String = "",
     val sodaSignerUrl: String = "",
     val sodaSignerToken: String = "",
+    val sodaClientDir: String = "",
+    val sodaNodePath: String = "",
 )
 
 class DesktopSettingsStore(
