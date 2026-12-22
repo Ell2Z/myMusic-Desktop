@@ -9,6 +9,7 @@ import com.github.mytv.music.data.native.MiguSearchProvider
 import com.github.mytv.music.data.native.NetEaseSearchProvider
 import com.github.mytv.music.data.native.QQSearchProvider
 import com.github.mytv.music.data.native.ScriptSourceManager
+import com.github.mytv.music.data.native.SodaSearchProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -26,7 +27,7 @@ class DesktopMusicRepository {
  private var providers: List<com.github.mytv.music.data.native.NativeProvider> = emptyList()
  init { reloadScriptProviders() }
  fun reloadScriptProviders() {
-  providers = listOf(NetEaseSearchProvider(), QQSearchProvider(), KuwoSearchProvider(), KugouSearchProvider(), MiguSearchProvider(), fivesingFallback, BilibiliProvider()) + scriptSources.loadProviders()
+  providers = listOf(NetEaseSearchProvider(), QQSearchProvider(), KuwoSearchProvider(), KugouSearchProvider(), MiguSearchProvider(), SodaSearchProvider(), fivesingFallback, BilibiliProvider()) + scriptSources.loadProviders()
  }
  suspend fun providers():List<ProviderInfo> = providers.map{it.info}
  suspend fun playUrl(song:Song):String {
