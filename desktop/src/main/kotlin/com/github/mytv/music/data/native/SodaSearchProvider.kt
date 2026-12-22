@@ -22,7 +22,7 @@ private const val SODA_IMAGE_BASE = "https://p3-luna.douyinpic.com/img/"
 class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = DesktopSettingsStore()) : BaseNativeProvider(
     ProviderInfo(
         id = "soda", name = "汽水音乐", search = true, download = true,
-        searchPlaylist = true, loginRequired = false,
+        searchPlaylist = true, recommendedPlaylists = true, playlistSongs = true, loginRequired = false,
         note = "支持公开歌曲搜索与可用的明文播放流；会员加密整曲需要官方签名器，当前桌面版暂不支持。"
     )
 ) {
@@ -126,6 +126,95 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
                 link = "https://www.qishui.com/playlist/$id"
             )
         }
+    }
+
+    override suspend fun recommendedPlaylists(cookie: String): List<Playlist> {
+        val settings = settingsStore.load()
+        require(settings.sodaSignerUrl.isNotBlank()) { "汽水推荐歌单需要在设置中配置签名器" }
+        val signerUrl = settings.sodaSignerUrl.trim()
+        val signerToken = settings.sodaSignerToken.trim()
+        val ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/136.0.0.0 Safari/537.36 SodaMusic/3.2.1 Electron/36.4.0"
+        val probeUrl = "https://api.qishui.com/luna/pc/track_v2?aid=386088&app_name=luna_pc&device_platform=windows"
+        val probe = signSodaRequest("POST", probeUrl, "", mapOf(
+            "User-Agent" to ua, "Content-Type" to "application/json; charset=utf-8",
+            "Accept" to "application/json", "x-luna-background-type" to "foreground",
+            "x-luna-is-background-req" to "0", "x-luna-is-local-user" to "0"
+        ), signerUrl, signerToken)
+        require(probe.deviceId.isNotBlank()) { "汽水签名器未返回设备标识" }
+        val params = linkedMapOf(
+            "aid" to "386088", "app_name" to "luna_pc", "region" to "cn",
+            "geo_region" to "cn", "os_region" to "cn", "sim_region" to "",
+            "device_id" to probe.deviceId, "cdid" to "", "iid" to probe.deviceId,
+            "version_name" to "3.3.0", "version_code" to "30030000",
+            "channel" to "official", "build_mode" to "master", "network_carrier" to "",
+            "ac" to "wifi", "tz_name" to "Asia/Shanghai", "resolution" to "",
+            "device_platform" to "windows", "device_type" to "Windows",
+            "os_version" to "Windows 11", "fp" to probe.deviceId
+        )
+        val requestUrl = "https://api.qishui.com/luna/me/playlist/recommend?" +
+            params.toSortedMap().entries.joinToString("&") { "${enc(it.key)}=${enc(it.value)}" }
+        val headers = linkedMapOf(
+            "User-Agent" to ua, "Accept" to "application/json",
+            "x-luna-background-type" to "foreground", "x-luna-is-background-req" to "0",
+            "x-luna-is-local-user" to "1"
+        )
+        if (cookie.isNotBlank()) headers["Cookie"] = cookie
+        val signed = signSodaRequest("GET", requestUrl, "", headers, signerUrl, signerToken)
+        headers.putAll(signed.headers)
+        val response = NativeHttp.getResponse(signed.url, headers, cookie = cookie, userAgent = ua)
+        val root = NativeHttp.json.parseToJsonElement(response.body).jsonObject
+        val status = root["status_code"]?.jsonPrimitive?.intOrNull ?: 0
+        if (status != 0) error("汽水推荐歌单接口错误：$status " + root.obj("status_info")?.str("status_msg").orEmpty())
+        return (root["playlists"] as? JsonArray ?: root["items"] as? JsonArray ?: JsonArray(emptyList()))
+            .mapNotNull { element ->
+                val item = element.jsonObject
+                val id = item.str("id")
+                if (id.isBlank()) return@mapNotNull null
+                val owner = item.obj("owner")
+                Playlist(
+                    id = id,
+                    name = item.str("public_title").ifBlank { item.str("title").ifBlank { item.str("name") } },
+                    cover = imageUrl(item.obj("url_cover")),
+                    trackCount = item["count_tracks"]?.jsonPrimitive?.intOrNull ?: 0,
+                    creator = owner?.str("nickname").orEmpty(),
+                    description = item.str("desc"),
+                    source = "soda",
+                    link = "https://www.qishui.com/playlist/$id"
+                )
+            }
+    }
+
+    override suspend fun playlistSongs(cookie: String, id: String): List<Song> {
+        require(id.isNotBlank()) { "汽水歌单 ID 为空" }
+        val songs = mutableListOf<Song>()
+        val seen = mutableSetOf<String>()
+        var cursor = "0"
+        for (page in 0 until 20) {
+            val params = mapOf(
+                "playlist_id" to id, "cursor" to cursor, "cnt" to "100",
+                "aid" to "386088", "device_platform" to "web", "channel" to "pc_web"
+            )
+            val url = "https://api.qishui.com/luna/pc/playlist/detail?" +
+                params.toSortedMap().entries.joinToString("&") { "${enc(it.key)}=${enc(it.value)}" }
+            val root = NativeHttp.json.parseToJsonElement(NativeHttp.get(
+                url, cookie = cookie, userAgent = SODA_WEB_UA
+            )).jsonObject
+            val resources = root["media_resources"] as? JsonArray ?: JsonArray(emptyList())
+            resources.forEach { element ->
+                val item = element.jsonObject
+                if (item.str("type") != "track") return@forEach
+                val track = item.obj("entity")?.obj("track_wrapper")?.obj("track") ?: return@forEach
+                val song = trackToSong(track)
+                if (song.id.isNotBlank() && seen.add(song.id)) songs += song
+            }
+            val next = root.str("next_cursor").ifBlank { root.str("nextCursor") }
+            val hasMore = root["has_more"]?.jsonPrimitive?.booleanOrNull
+                ?: root["hasMore"]?.jsonPrimitive?.booleanOrNull ?: false
+            if (resources.isEmpty() || next.isBlank() || next == cursor || !hasMore) break
+            cursor = next
+        }
+        if (songs.isEmpty()) error("汽水歌单没有返回歌曲")
+        return songs
     }
 
     private fun trackToSong(track: JsonObject): Song {
