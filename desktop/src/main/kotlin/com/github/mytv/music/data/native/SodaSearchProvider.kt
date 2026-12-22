@@ -18,12 +18,14 @@ import java.security.MessageDigest
 private const val SODA_WEB_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/136.0.0.0 Safari/537.36"
 private const val SODA_ANDROID_UA = "com.luna.music/100198030 (Linux; U; Android 15; zh_CN_#Hans; ABR-AL80; Build/V417IR;tt-ok/3.12.13.19)"
 private const val SODA_IMAGE_BASE = "https://p3-luna.douyinpic.com/img/"
+private const val SODA_DEFAULT_SIGNER_URL = "https://signer.lingchuanbio.com/sign"
+private const val SODA_DEFAULT_SIGNER_TOKEN = "b356ad402bc31ee9e5a99cfdbf41eaa39961a562251c3359"
 
 class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = DesktopSettingsStore()) : BaseNativeProvider(
     ProviderInfo(
         id = "soda", name = "汽水音乐", search = true, download = true,
         searchPlaylist = true, recommendedPlaylists = true, playlistSongs = true, loginRequired = false,
-        note = "支持歌曲搜索、歌单浏览与 CENC 加密流解密；会员整曲需要登录 Cookie，以及本地汽水客户端签名组件或远程 /sign 签名器。"
+        note = "支持歌曲搜索、歌单浏览与 CENC 解密；默认使用 SodaM 公共签名服务，会员整曲仍需汽水账号登录 Cookie。"
     )
 ) {
     private fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
@@ -259,9 +261,17 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
         signerUrl: String,
         signerToken: String,
     ): SignedSodaRequest {
-        if (signerUrl.isBlank()) {
-            val local = SodaLocalSigner.sign(method, requestUrl, headers, settingsStore.load())
+        val settings = settingsStore.load()
+        if (settings.sodaUseLocalSigner) {
+            val local = SodaLocalSigner.sign(method, requestUrl, body, headers, settings)
             return SignedSodaRequest(requestUrl, local.headers, local.deviceId)
+        }
+
+        // Match Android myMusic: SodaM's authorized public /sign instance is the default.
+        // A custom URL never receives the built-in service token unless the user supplies one.
+        val endpoint = signerUrl.trim().ifBlank { SODA_DEFAULT_SIGNER_URL }
+        val token = signerToken.trim().ifBlank {
+            if (signerUrl.isBlank()) SODA_DEFAULT_SIGNER_TOKEN else ""
         }
         val payload = buildJsonObject {
             put("url", requestUrl)
@@ -273,32 +283,36 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
         val authHeaders = buildMap {
             put("Content-Type", "application/json; charset=utf-8")
             put("Accept", "application/json")
-            if (signerToken.isNotBlank()) put("Authorization", "Bearer $signerToken")
+            if (token.isNotBlank()) put("Authorization", "Bearer $token")
         }
-        val raw = NativeHttp.postJson(signerUrl, payload, headers = authHeaders, userAgent = SODA_WEB_UA).body
+        val raw = NativeHttp.postJson(endpoint, payload, headers = authHeaders, userAgent = SODA_WEB_UA).body
         val root = NativeHttp.json.parseToJsonElement(raw).jsonObject
         if (root["ok"]?.jsonPrimitive?.booleanOrNull == false) {
-            error("汽水签名器拒绝请求：" + root.str("error").ifBlank { root.str("code") })
+            error("汽水 SodaM 签名服务拒绝请求：" + root.str("error").ifBlank { root.str("code") })
         }
-        val signedHeaders = (root["headers"] as? JsonObject)?.mapNotNull { (key, value) ->
-            value.jsonPrimitive.contentOrNull?.takeIf { it.isNotBlank() }?.let { key to it }
-        }?.toMap().orEmpty()
-        val deviceId = root.str("device_id")
-        var signedUrl = requestUrl
-        val msToken = root.str("ms_token")
-        val aBogus = root.str("a_bogus")
-        if (msToken.isNotBlank() || aBogus.isNotBlank()) {
-            val additions = buildList {
-                if (msToken.isNotBlank()) add("msToken=${enc(msToken)}")
-                if (aBogus.isNotBlank()) add("a_bogus=${enc(aBogus)}")
-            }
-            signedUrl += (if (signedUrl.contains("?")) "&" else "?") + additions.joinToString("&")
+        val signedHeaders = linkedMapOf<String, String>()
+        (root["headers"] as? JsonObject)?.forEach { (key, value) ->
+            value.jsonPrimitive.contentOrNull?.takeIf(String::isNotBlank)?.let { signedHeaders[key] = it }
+        }
+        listOf("X-Helios", "x-helios", "X_Helios").forEach { alias ->
+            root.str(alias).takeIf(String::isNotBlank)?.let { signedHeaders["x-helios"] = it }
+        }
+        listOf("X-Medusa", "x-medusa", "X_Medusa").forEach { alias ->
+            root.str(alias).takeIf(String::isNotBlank)?.let { signedHeaders["x-medusa"] = it }
         }
         require(signedHeaders.keys.any { it.equals("x-helios", true) } &&
             signedHeaders.keys.any { it.equals("x-medusa", true) }) {
-            "汽水签名器未返回 x-helios / x-medusa"
+            "汽水 SodaM 签名服务未返回完整的 x-helios / x-medusa"
         }
-        return SignedSodaRequest(signedUrl, signedHeaders, deviceId)
+        var signedUrl = requestUrl
+        val additions = buildList {
+            root.str("ms_token").takeIf(String::isNotBlank)?.let { add("msToken=${enc(it)}") }
+            root.str("a_bogus").takeIf(String::isNotBlank)?.let { add("a_bogus=${enc(it)}") }
+        }
+        if (additions.isNotEmpty()) {
+            signedUrl += (if (signedUrl.contains("?")) "&" else "?") + additions.joinToString("&")
+        }
+        return SignedSodaRequest(signedUrl, signedHeaders, root.str("device_id"))
     }
 
     private suspend fun signedPcPlayerInfo(trackId: String, cookie: String): String {
@@ -378,7 +392,7 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
     override suspend fun downloadUrl(cookie: String, song: Song, quality: AudioQuality): String {
         require(song.source == "soda") { "歌曲来源不是汽水音乐" }
         val trackId = song.extra["track_id"].orEmpty().ifBlank { song.id }
-        if (cookie.isNotBlank() && settingsStore.load().sodaSignerUrl.isNotBlank()) {
+        if (cookie.isNotBlank()) {
             runCatching {
                 val playerInfo = signedPcPlayerInfo(trackId, cookie)
                 playbackFromPlayerInfo(trackId, playerInfo, cookie)
