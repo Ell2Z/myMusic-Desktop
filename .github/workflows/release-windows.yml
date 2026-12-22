@@ -2,13 +2,16 @@ name: Windows Release
 
 on:
   push:
-    tags:
-      - "v*"
+    branches:
+      - desktop-bootstrap
+    paths:
+      - "desktop/**"
+      - ".github/workflows/release-windows.yml"
   workflow_dispatch:
     inputs:
       tag_name:
-        description: "Release tag (for example v0.1.1)"
-        required: true
+        description: "Optional release tag (for example v0.1.2)"
+        required: false
         type: string
 
 permissions:
@@ -59,7 +62,12 @@ jobs:
         shell: pwsh
         run: |
           $tag = "${{ inputs.tag_name }}"
-          if ([string]::IsNullOrWhiteSpace($tag)) { $tag = "${{ github.ref_name }}" }
+          if ([string]::IsNullOrWhiteSpace($tag)) {
+            $gradle = Get-Content "desktop/build.gradle.kts" -Raw
+            $version = [regex]::Match($gradle, 'packageVersion = "([^"]+)"').Groups[1].Value
+            if ([string]::IsNullOrWhiteSpace($version)) { throw "Could not read packageVersion from desktop/build.gradle.kts" }
+            $tag = "v$version"
+          }
           "tag=$tag" >> $env:GITHUB_OUTPUT
 
       - name: Publish GitHub Release
