@@ -6,6 +6,9 @@ import com.github.mytv.music.data.Song
 import kotlinx.serialization.json.*
 import java.net.URLEncoder
 import java.util.UUID
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.io.File
 
 private const val SODA_WEB_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/136.0.0.0 Safari/537.36"
 private const val SODA_ANDROID_UA = "com.luna.music/100198030 (Linux; U; Android 15; zh_CN_#Hans; ABR-AL80; Build/V417IR;tt-ok/3.12.13.19)"
@@ -172,9 +175,12 @@ class SodaSearchProvider : BaseNativeProvider(
                 if (!stream.startsWith("http")) null else info to stream
             }.sortedByDescending { (info, _) -> info["bitrate"]?.jsonPrimitive?.intOrNull ?: 0 }
             for ((info, stream) in candidates) {
-                if (info.str("play_auth").isBlank()) return stream
+                val playAuth = info.str("play_auth")
+                if (playAuth.isBlank()) return stream
+                val format = info.str("format").ifBlank { "m4a" }
+                val bitrate = info["bitrate"]?.jsonPrimitive?.intOrNull ?: 0
+                return decryptToCache(trackId, stream, playAuth, format, bitrate, cookie)
             }
-            if (candidates.isNotEmpty()) error("汽水返回的是加密音频流，桌面解密模块尚未接入")
         }
         val track = root.obj("seo_track")?.obj("track")
         val direct = track?.obj("audio_info")?.array("play_info_list").orEmpty()
@@ -183,6 +189,65 @@ class SodaSearchProvider : BaseNativeProvider(
                 val stream = info.str("main_play_url").ifBlank { info.str("backup_play_url") }
                 if (stream.startsWith("http") && info.str("play_auth").isBlank()) stream else null
             }.firstOrNull()
-        return direct ?: throw IllegalStateException("汽水没有返回可直接播放的公开音频流")
+        if (direct != null) return direct
+
+        val seoInfos = track?.obj("audio_info")?.array("play_info_list").orEmpty()
+            .mapNotNull { element ->
+                val info = element.jsonObject
+                val stream = info.str("main_play_url").ifBlank { info.str("backup_play_url") }
+                if (stream.startsWith("http")) info to stream else null
+            }.sortedByDescending { (info, _) -> info["bitrate"]?.jsonPrimitive?.intOrNull ?: 0 }
+        for ((info, stream) in seoInfos) {
+            val playAuth = info.str("play_auth")
+            if (playAuth.isBlank()) return stream
+            return decryptToCache(
+                trackId, stream, playAuth, info.str("format").ifBlank { "m4a" },
+                info["bitrate"]?.jsonPrimitive?.intOrNull ?: 0, cookie
+            )
+        }
+        throw IllegalStateException("汽水没有返回可用音频流")
+    }
+
+    private suspend fun decryptToCache(
+        trackId: String,
+        streamUrl: String,
+        playAuth: String,
+        format: String,
+        bitrate: Int,
+        cookie: String,
+    ): String {
+        val home = System.getProperty("user.home")
+        val cacheDir = java.nio.file.Paths.get(home, ".mymusic", "cache", "soda")
+        Files.createDirectories(cacheDir)
+        val safeId = trackId.replace(Regex("[^A-Za-z0-9_-]"), "_")
+        val extension = format.lowercase().let {
+            when {
+                it.contains("flac") -> "m4a"
+                it.contains("mp4") || it.contains("m4a") || it.contains("aac") -> "m4a"
+                else -> "m4a"
+            }
+        }
+        val target = cacheDir.resolve("$safeId-$bitrate.$extension")
+        if (Files.isRegularFile(target) && Files.size(target) > 4096L) return target.toUri().toString()
+        val response = NativeHttp.getResponse(
+            streamUrl,
+            headers = mapOf("Accept" to "*/*", "Referer" to "https://www.qishui.com/"),
+            cookie = cookie,
+            userAgent = SODA_WEB_UA,
+            binary = true
+        )
+        require(response.code in 200..299 && response.bytes.isNotEmpty()) {
+            "汽水音频下载失败：HTTP ${response.code}"
+        }
+        val plain = SodaDecrypt.decryptAudio(response.bytes, playAuth)
+        require(plain.size > 4096) { "汽水音频解密结果异常（文件过短）" }
+        val temp = cacheDir.resolve("$safeId-$bitrate.tmp")
+        Files.write(temp, plain)
+        try {
+            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: Exception) {
+            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING)
+        }
+        return target.toUri().toString()
     }
 }
