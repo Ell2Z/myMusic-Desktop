@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 data class DesktopProviderSearchResult(val provider:ProviderInfo,val songs:List<Song>,val error:String?=null)
+data class DesktopProviderPlaylistSearchResult(val provider: ProviderInfo, val playlists: List<Playlist>, val error: String? = null)
 data class ResolvedDesktopPlayback(val song: Song, val url: String, val fallback: Boolean)
 
 class DesktopMusicRepository {
@@ -123,6 +124,20 @@ class DesktopMusicRepository {
   val provider = providers.firstOrNull { it.info.id == playlist.source }
    ?: error("找不到歌单所属音源：" + playlist.source)
   provider.playlistSongs(cookie = cookieFor(provider.info.id), id = playlist.id)
+ }
+
+ suspend fun searchPlaylists(keyword: String): List<DesktopProviderPlaylistSearchResult> = coroutineScope {
+  require(keyword.isNotBlank()) { "搜索内容不能为空" }
+  providers.filter { it.info.searchPlaylist }.map { provider -> async(Dispatchers.IO) {
+   try {
+    withTimeout(15_000) {
+     DesktopProviderPlaylistSearchResult(provider.info, provider.searchPlaylists(cookie = cookieFor(provider.info.id), keyword = keyword.trim()))
+    }
+   } catch (cancelled: CancellationException) { throw cancelled }
+   catch (error: Exception) {
+    DesktopProviderPlaylistSearchResult(provider.info, emptyList(), error.message ?: error.javaClass.simpleName)
+   }
+  } }.awaitAll()
  }
 
  suspend fun search(keyword:String):List<DesktopProviderSearchResult> = coroutineScope {
