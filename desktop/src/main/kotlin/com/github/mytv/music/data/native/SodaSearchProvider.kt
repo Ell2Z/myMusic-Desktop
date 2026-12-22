@@ -26,7 +26,7 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
     ProviderInfo(
         id = "soda", name = "汽水音乐", search = true, download = true,
         searchPlaylist = true, recommendedPlaylists = true, playlistSongs = true, loginRequired = false,
-        note = "支持歌曲搜索、歌单浏览与 CENC 解密；默认使用 SodaM 公共签名服务，会员整曲仍需汽水账号登录 Cookie。"
+        note = "支持歌曲搜索、歌单浏览、SodaM 请求签名与 CENC 解密；免登录可播放范围以汽水接口实际授权为准。"
     )
 ) {
     private fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
@@ -457,10 +457,14 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
     override suspend fun downloadUrl(cookie: String, song: Song, quality: AudioQuality): String {
         require(song.source == "soda") { "歌曲来源不是汽水音乐" }
         val trackId = song.extra["track_id"].orEmpty().ifBlank { song.id }
-        runCatching {
-                val playerInfo = signedPcPlayerInfo(trackId, cookie)
-                playbackFromPlayerInfo(trackId, playerInfo, cookie)
-            }.onSuccess { return it }
+        try {
+            val playerInfo = signedPcPlayerInfo(trackId, cookie)
+            return playbackFromPlayerInfo(trackId, playerInfo, cookie)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Some tracks expose only the public SEO/preview route; continue with that fallback.
+        }
         require(trackId.isNotBlank()) { "汽水歌曲缺少 track ID" }
         val url = "https://beta-luna.douyin.com/luna/h5/seo_track?track_id=${enc(trackId)}&device_platform=web"
         val root = NativeHttp.json.parseToJsonElement(NativeHttp.get(url, cookie = cookie, userAgent = SODA_WEB_UA)).jsonObject
