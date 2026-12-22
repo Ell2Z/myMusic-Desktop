@@ -83,8 +83,20 @@ class DesktopAudioPlayer {
         return Snapshot(playing.get(), position.get(), duration.get(), error.get())
     }
 
+    fun stop() {
+        generation.incrementAndGet()
+        if (started.get()) Platform.runLater {
+            player.getAndSet(null)?.let { it.stop(); it.dispose() }
+            playing.set(false)
+            position.set(0L)
+            duration.set(0L)
+            error.set(null)
+        }
+    }
+
     fun close() {
         if (started.get()) Platform.runLater {
+            generation.incrementAndGet()
             player.getAndSet(null)?.dispose()
             playing.set(false)
         }
