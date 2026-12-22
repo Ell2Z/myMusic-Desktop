@@ -88,6 +88,7 @@ private fun MusicHome() {
     var activeTab by remember { mutableStateOf("discover") }
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<DesktopProviderSearchResult>>(emptyList()) }
+    var playlistSearchResults by remember { mutableStateOf<List<DesktopProviderPlaylistSearchResult>>(emptyList()) }
     var recommendedGroups by remember { mutableStateOf<List<DesktopMusicRepository.DesktopProviderPlaylists>>(emptyList()) }
     var loadingRecommendations by remember { mutableStateOf(false) }
     var selectedPlaylist by remember { mutableStateOf<com.github.mytv.music.data.Playlist?>(null) }
@@ -614,7 +615,7 @@ private fun MusicHome() {
                                     )
                                     Button(enabled = !searching && query.isNotBlank(), onClick = {
                                         scope.launch {
-                                            searching = true; status = "正在搜索各个音源…"; results = emptyList()
+                                            searching = true; status = "正在搜索各个音源…"; results = emptyList(); playlistSearchResults = emptyList()
                                             try {
                                                 results = repository.search(query.trim())
                                                 status = "找到 ${results.sumOf { it.songs.size }} 首歌曲。"
@@ -650,7 +651,46 @@ private fun MusicHome() {
                                 }
                             }
 
-                            if (activeTab == "queue") {
+                            if (playlistSearchResults.any { it.playlists.isNotEmpty() || it.error != null }) {
+                                 Text("歌单", style = MaterialTheme.typography.titleLarge)
+                                 playlistSearchResults.forEach { group ->
+                                     if (group.playlists.isNotEmpty() || group.error != null) {
+                                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                             Text(group.provider.name, style = MaterialTheme.typography.titleMedium)
+                                             group.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                                             group.playlists.forEach { playlist ->
+                                                 Row(
+                                                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                                         .background(cardBackground).clickable {
+                                                             loadingPlaylist = true
+                                                             selectedPlaylist = playlist
+                                                             activeTab = "playlist"
+                                                             playlistTracks = emptyList()
+                                                             scope.launch {
+                                                                 try {
+                                                                     playlistTracks = repository.playlistSongs(playlist)
+                                                                     status = "已加载歌单：${playlist.name}"
+                                                                 } catch (error: Exception) {
+                                                                     status = "歌单加载失败：" + (error.message ?: error.javaClass.simpleName)
+                                                                 } finally { loadingPlaylist = false }
+                                                             }
+                                                         }.padding(8.dp),
+                                                     verticalAlignment = Alignment.CenterVertically,
+                                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                                 ) {
+                                                     RemoteCover(playlist.cover, Modifier.size(52.dp))
+                                                     Column(modifier = Modifier.weight(1f)) {
+                                                         Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                         Text("${playlist.creator.ifBlank { playlist.source }} · ${playlist.trackCount} 首歌曲", color = mutedText, style = MaterialTheme.typography.bodySmall)
+                                                     }
+                                                     Text("打开 →", color = primaryAccent)
+                                                 }
+                                             }
+                                         }
+                                     }
+                                 }
+                             }
+                             if (activeTab == "queue") {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text("接下来播放 · ${queueSongs.size}", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                                     Button(enabled = queueSongs.isNotEmpty(), onClick = {
