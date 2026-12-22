@@ -12,6 +12,10 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -251,6 +255,29 @@ object NativeHttp {
     /** Desktop build currently uses the platform-default TLS validation for every provider. */
     private fun clientFor(request: Request, followRedirects: Boolean): OkHttpClient =
         if (followRedirects) client else noRedirectClient
+
+    /** Stream a media response directly to disk; never materialize the full body as a ByteArray. */
+    suspend fun downloadToFile(
+        url: String,
+        destination: Path,
+        headers: Map<String, String> = emptyMap(),
+        cookie: String = "",
+        userAgent: String = DEFAULT_USER_AGENT,
+    ): Long = withContext(Dispatchers.IO) {
+        val request = Request.Builder()
+            .url(url)
+            .get()
+            .applyCommonHeaders(headers, cookie, randomIp = false, userAgent = userAgent)
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code}: ${response.message}")
+            val body = response.body ?: throw IOException("响应没有音频内容")
+            Files.newOutputStream(destination).use { output ->
+                body.byteStream().use { input -> input.copyTo(output, 64 * 1024) }
+            }
+            Files.size(destination)
+        }
+    }
 
     private suspend fun execute(
         request: Request,
