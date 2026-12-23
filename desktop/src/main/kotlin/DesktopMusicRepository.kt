@@ -156,4 +156,10 @@ class DesktopMusicRepository {
    catch(error:Exception){DesktopProviderSearchResult(provider.info,emptyList(),error.message?:error.javaClass.simpleName)}
   }}.awaitAll()
  }
+ suspend fun createSodaQrLogin() = (providers.firstOrNull { it.info.id == "soda" } as? SodaSearchProvider
+  ?: error("汽水音源未启用")).createQrLogin()
+ suspend fun checkSodaQrLogin(sessionId: String) = (providers.firstOrNull { it.info.id == "soda" } as? SodaSearchProvider
+  ?: error("汽水音源未启用")).checkQrLogin(sessionId)
+ fun cancelSodaQrLogin(sessionId: String) { (providers.firstOrNull { it.info.id == "soda" } as? SodaSearchProvider)?.cancelQrLogin(sessionId) }
+
 }
