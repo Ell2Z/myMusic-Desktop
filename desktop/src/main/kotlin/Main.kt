@@ -206,7 +206,7 @@ private fun MusicHome() {
     var editingSourceId by remember { mutableStateOf("") }
     var sourceEditor by remember { mutableStateOf("") }
     var sourceMessage by remember { mutableStateOf("音源脚本保存在用户目录中，可独立备份和迁移。") }
-    var updateMessage by remember { mutableStateOf("当前版本 0.1.1") }
+    var updateMessage by remember { mutableStateOf("当前版本 ${UpdateManager.CURRENT_VERSION}") }
     var checkingUpdate by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val audioPlayer = remember { DesktopAudioPlayer() }
@@ -493,7 +493,7 @@ private fun MusicHome() {
                                      Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                          Button(onClick = {
                                              runCatching {
-                                                 settingsStore.save(DesktopAppSettings(sodaCookie.trim(), sodaSignerUrl.trim(), sodaSignerToken.trim(), sodaClientDir.trim(), sodaNodePath.trim(), sodaUseLocalSigner))
+                                                 settingsStore.save(settingsStore.load().copy(sodaCookie = sodaCookie.trim(), sodaSignerUrl = sodaSignerUrl.trim(), sodaSignerToken = sodaSignerToken.trim(), sodaClientDir = sodaClientDir.trim(), sodaNodePath = sodaNodePath.trim(), sodaUseLocalSigner = sodaUseLocalSigner))
                                                  status = "汽水音乐设置已保存。"
                                              }.onFailure { status = "保存设置失败：" + (it.message ?: "未知错误") }
                                          }) { Text("保存设置") }
