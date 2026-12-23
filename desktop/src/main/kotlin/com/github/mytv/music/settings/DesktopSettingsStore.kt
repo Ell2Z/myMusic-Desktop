@@ -16,6 +16,7 @@ data class DesktopAppSettings(
     val sodaClientDir: String = "",
     val sodaNodePath: String = "",
     val sodaUseLocalSigner: Boolean = false,
+    val sodaSignerDeviceId: String = "",
 )
 
 class DesktopSettingsStore(
