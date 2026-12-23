@@ -68,7 +68,21 @@ import com.github.mytv.music.settings.DesktopSettingsStore
 import com.github.mytv.music.settings.DesktopAppSettings
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import javax.swing.JFileChooser
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 
+
+@Composable
+private fun SodaQrCode(content: String, modifier: Modifier = Modifier) {
+    val matrix = remember(content) { QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, 220, 220) }
+    Canvas(modifier.background(Color.White).padding(8.dp)) {
+        val cellW = size.width / matrix.width
+        val cellH = size.height / matrix.height
+        for (y in 0 until matrix.height) for (x in 0 until matrix.width) {
+            if (matrix[x,y]) drawRect(Color.Black, Offset(x*cellW,y*cellH), Size(cellW+0.2f,cellH+0.2f))
+        }
+    }
+}
 
 @Composable
 private fun NavGlyph(kind: String, tint: Color) {
@@ -178,6 +192,10 @@ private fun MusicHome() {
     val repository = remember { DesktopMusicRepository() }
     val settingsStore = remember { DesktopSettingsStore() }
     var sodaCookie by remember { mutableStateOf(settingsStore.load().sodaCookie) }
+    var sodaQrSessionId by remember { mutableStateOf("") }
+    var sodaQrContent by remember { mutableStateOf("") }
+    var sodaQrStatus by remember { mutableStateOf("") }
+    var creatingSodaQr by remember { mutableStateOf(false) }
     var sodaSignerUrl by remember { mutableStateOf(settingsStore.load().sodaSignerUrl) }
     var sodaSignerToken by remember { mutableStateOf(settingsStore.load().sodaSignerToken) }
     var sodaClientDir by remember { mutableStateOf(settingsStore.load().sodaClientDir) }
@@ -215,6 +233,27 @@ private fun MusicHome() {
         finally { loadingRecommendations = false }
     }
     LaunchedEffect(repository) { loadRecommendations() }
+    LaunchedEffect(sodaQrSessionId) {
+        val sessionId = sodaQrSessionId
+        if (sessionId.isNotBlank()) {
+            while (sodaQrSessionId == sessionId) {
+                delay(2500)
+                try {
+                    val result = repository.checkSodaQrLogin(sessionId)
+                    sodaQrStatus = result.message
+                    if (result.status == "success") {
+                        sodaCookie = result.cookie
+                        settingsStore.save(settingsStore.load().copy(sodaCookie = result.cookie))
+                        sodaQrSessionId = ""; sodaQrContent = ""
+                        status = "汽水音乐扫码登录成功，Cookie 已保存。"
+                    } else if (result.status == "expired" || result.status == "failed") {
+                        sodaQrSessionId = ""; sodaQrContent = ""
+                    }
+                } catch (error: Exception) { sodaQrStatus = "登录状态检查失败：" + (error.message ?: "未知错误") }
+            }
+        }
+    }
+
     LaunchedEffect(audioPlayer) { while (true) { playback = audioPlayer.snapshot(); if (playback.durationMs > 0) seekPosition = playback.positionMs.toFloat(); delay(500) } }
     val darkMode = isSystemInDarkTheme()
     val appBackground = if (darkMode) Color(0xFF090A0D) else Color(0xFFF4F5F7)
@@ -402,7 +441,27 @@ private fun MusicHome() {
                                  Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
                                      Text("汽水音乐账号", style = MaterialTheme.typography.titleLarge, color = if (darkMode) Color.White else Color(0xFF202127))
                                      Text("公开搜索和平台提供的试听流无需登录。默认使用 SodaM 提供的公共签名服务，无需安装汽水客户端；需要会员整曲时仍须提供有效的汽水登录 Cookie。签名请求只发送给当前配置的签名服务。", color = mutedText, style = MaterialTheme.typography.bodySmall)
-                                     OutlinedTextField(
+                                     OutlinedTextField(                                      Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                          Button(enabled = !creatingSodaQr && sodaQrSessionId.isBlank(), onClick = {
+                                              creatingSodaQr = true
+                                              scope.launch {
+                                                  try {
+                                                      val qr = repository.createSodaQrLogin()
+                                                      sodaQrSessionId = qr.sessionId; sodaQrContent = qr.scanUrl
+                                                      sodaQrStatus = "请使用汽水音乐 App 扫描二维码，并在手机上确认。"
+                                                  } catch (error: Exception) {
+                                                      sodaQrStatus = "二维码生成失败：" + (error.message ?: "未知错误")
+                                                  } finally { creatingSodaQr = false }
+                                              }
+                                          }) { Text(if (creatingSodaQr) "正在生成…" else "扫码登录汽水音乐") }
+                                          if (sodaQrSessionId.isNotBlank()) Button(onClick = {
+                                              repository.cancelSodaQrLogin(sodaQrSessionId)
+                                              sodaQrSessionId = ""; sodaQrContent = ""; sodaQrStatus = "已取消扫码登录"
+                                          }) { Text("取消") }
+                                      }
+                                      if (sodaQrContent.isNotBlank()) SodaQrCode(sodaQrContent, Modifier.size(190.dp))
+                                      if (sodaQrStatus.isNotBlank()) Text(sodaQrStatus, color = mutedText, style = MaterialTheme.typography.bodySmall)
+
                                          value = sodaCookie, onValueChange = { sodaCookie = it },
                                          label = { Text("汽水音乐 Cookie") }, modifier = Modifier.fillMaxWidth(),
                                          minLines = 2
