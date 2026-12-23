@@ -71,6 +71,27 @@ import javax.swing.JFileChooser
 
 
 @Composable
+private fun NavGlyph(kind: String, tint: Color) {
+    Canvas(Modifier.size(19.dp)) {
+        val s = size.minDimension
+        val stroke = s * 0.095f
+        when (kind) {
+            "home" -> {
+                val roof = Path().apply { moveTo(s*.12f,s*.48f); lineTo(s*.5f,s*.14f); lineTo(s*.88f,s*.48f) }
+                drawPath(roof,tint,style=androidx.compose.ui.graphics.drawscope.Stroke(stroke,cap=StrokeCap.Round))
+                drawRoundRect(tint,Offset(s*.22f,s*.45f),Size(s*.56f,s*.43f),CornerRadius(s*.05f))
+                drawRect(Color(0xFF111318),Offset(s*.43f,s*.62f),Size(s*.14f,s*.26f))
+            }
+            "search" -> { drawCircle(tint,s*.29f,Offset(s*.42f,s*.42f),style=androidx.compose.ui.graphics.drawscope.Stroke(stroke)); drawLine(tint,Offset(s*.63f,s*.63f),Offset(s*.9f,s*.9f),stroke,cap=StrokeCap.Round) }
+            "music" -> { drawLine(tint,Offset(s*.63f,s*.18f),Offset(s*.63f,s*.72f),stroke,cap=StrokeCap.Round); drawLine(tint,Offset(s*.63f,s*.2f),Offset(s*.88f,s*.27f),stroke,cap=StrokeCap.Round); drawCircle(tint,s*.16f,Offset(s*.37f,s*.76f)); drawCircle(tint,s*.16f,Offset(s*.73f,s*.68f)) }
+            "queue" -> for (i in 0..2) { val y=s*(.27f+i*.25f); drawLine(tint,Offset(s*.18f,y),Offset(s*.82f,y),stroke,cap=StrokeCap.Round) }
+            "sources" -> for (i in 0..2) { val y=s*(.25f+i*.25f); drawLine(tint,Offset(s*.16f,y),Offset(s*.84f,y),stroke,cap=StrokeCap.Round); drawCircle(tint,s*.09f,Offset(s*(if(i==1).65f else .36f),y)) }
+            else -> { drawCircle(tint,s*.27f,Offset(s*.5f,s*.5f),style=androidx.compose.ui.graphics.drawscope.Stroke(stroke)); drawCircle(tint,s*.09f,Offset(s*.5f,s*.5f)); for(i in 0..7){ val a=i*Math.PI/4; val x=kotlin.math.cos(a).toFloat(); val y=kotlin.math.sin(a).toFloat(); drawLine(tint,Offset(s*(.5f+x*.31f),s*(.5f+y*.31f)),Offset(s*(.5f+x*.46f),s*(.5f+y*.46f)),stroke,cap=StrokeCap.Round) } }
+        }
+    }
+}
+
+@Composable
 private fun MusicBrandMark(modifier: Modifier = Modifier) {
     Canvas(modifier) {
         val s = size.minDimension
@@ -335,7 +356,7 @@ private fun MusicHome() {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Text(symbol, color = if (selected) Color(0xFFFF617D) else Color(0xFFA6A8B1))
+                                NavGlyph(symbol, if (selected) Color(0xFFFF617D) else Color(0xFFA6A8B1))
                                 Text(label, color = if (selected) { if (darkMode) Color.White else Color(0xFF7D1730) } else { if (darkMode) Color(0xFFC5C6CC) else Color(0xFF44464D) }, style = MaterialTheme.typography.bodyMedium)
                                 if (tab == "queue" && queueSongs.isNotEmpty()) {
                                     Spacer(Modifier.weight(1f))
@@ -343,39 +364,13 @@ private fun MusicHome() {
                                 }
                             }
                         }
-                        NavItem("现在就听", "discover", "⌂")
-                        NavItem("搜索", "search", "⌕")
-                        if (selectedPlaylist != null) NavItem("当前歌单", "playlist", "♫")
-                        NavItem("播放队列", "queue", "≡")
-                        NavItem("音源管理", "sources", "⌘")
-                        NavItem("设置", "settings", "⚙")
+                        NavItem("现在就听", "discover", "home")
+                        NavItem("搜索", "search", "search")
+                        if (selectedPlaylist != null) NavItem("当前歌单", "playlist", "music")
+                        NavItem("播放队列", "queue", "queue")
+                        NavItem("音源管理", "sources", "sources")
+                        NavItem("设置", "settings", "settings")
                         Spacer(Modifier.weight(1f))
-                        Text(
-                            if (checkingUpdate) "正在检查更新…" else "检查更新",
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp))
-                                .clickable(enabled = !checkingUpdate) {
-                                    checkingUpdate = true
-                                    scope.launch {
-                                        updateMessage = try {
-                                            val update = UpdateManager.checkLatest()
-                                            if (update == null) {
-                                                "已是最新版本（${UpdateManager.CURRENT_VERSION}）"
-                                            } else {
-                                                if (java.awt.Desktop.isDesktopSupported()) {
-                                                    java.awt.Desktop.getDesktop().browse(java.net.URI(update.url))
-                                                }
-                                                "发现新版本 v${update.version}，已打开下载页。"
-                                            }
-                                        } catch (error: Exception) {
-                                            "检查失败：" + (error.message ?: error.javaClass.simpleName)
-                                        }
-                                        checkingUpdate = false
-                                    }
-                                }.padding(horizontal = 10.dp, vertical = 8.dp),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = Color(0xFFFF617D)
-                        )
-                        Text(updateMessage, style = MaterialTheme.typography.labelSmall, color = mutedText, maxLines = 2)
                     }
 
                     Column(
@@ -456,6 +451,28 @@ private fun MusicHome() {
                                      }
                                      Text("默认 SodaM 公共签名服务与 Android 原版一致；也可以填写自己的兼容 /sign 服务，或勾选本机签名。使用远程签名器时，请注意待签请求头可能包含 Cookie，只信任你选择的服务。会员整曲仍受汽水账号权限控制。", color = mutedText, style = MaterialTheme.typography.bodySmall)
                                  }
+                                  Spacer(Modifier.height(8.dp))
+                                  Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                      Text("应用更新", style = MaterialTheme.typography.titleLarge, color = if (darkMode) Color.White else Color(0xFF202127))
+                                      Text("当前版本 ${UpdateManager.CURRENT_VERSION}", color = mutedText, style = MaterialTheme.typography.bodySmall)
+                                      Button(enabled = !checkingUpdate, onClick = {
+                                          checkingUpdate = true
+                                          scope.launch {
+                                              updateMessage = try {
+                                                  val update = UpdateManager.checkLatest()
+                                                  if (update == null) "已是最新版本（${UpdateManager.CURRENT_VERSION}）"
+                                                  else {
+                                                      if (java.awt.Desktop.isDesktopSupported()) java.awt.Desktop.getDesktop().browse(java.net.URI(update.url))
+                                                      "发现新版本 v${update.version}，已打开下载页。"
+                                                  }
+                                              } catch (error: Exception) {
+                                                  "检查失败：" + (error.message ?: error.javaClass.simpleName)
+                                              }
+                                              checkingUpdate = false
+                                          }
+                                      }) { Text(if (checkingUpdate) "正在检查更新…" else "检查更新") }
+                                      Text(updateMessage, style = MaterialTheme.typography.bodySmall, color = mutedText)
+                                  }
                              }
                              if (activeTab == "sources") {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
