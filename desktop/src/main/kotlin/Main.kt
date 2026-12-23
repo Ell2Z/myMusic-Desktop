@@ -166,7 +166,7 @@ private fun RemoteCover(url: String, modifier: Modifier = Modifier) {
         Image(bitmap = bitmap!!, contentDescription = "专辑封面", modifier = modifier.clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
     } else {
         Box(modifier = modifier.clip(RoundedCornerShape(12.dp)).background(Brush.linearGradient(listOf(Color(0xFF7A1F35), Color(0xFF27202B), Color(0xFF161A24)))), contentAlignment = Alignment.Center) {
-            Text("♫", style = MaterialTheme.typography.headlineLarge, color = Color(0xFFFFB7C3))
+            NavGlyph("music", Color(0xFFFFB7C3))
         }
     }
 }
