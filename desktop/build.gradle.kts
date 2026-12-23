@@ -15,6 +15,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.0")
     implementation("org.mozilla:rhino:1.8.0")
+    implementation("com.google.zxing:core:3.5.3")
     implementation("org.openjfx:javafx-base:21.0.6:win")
     implementation("org.openjfx:javafx-graphics:21.0.6:win")
     implementation("org.openjfx:javafx-media:21.0.6:win")
