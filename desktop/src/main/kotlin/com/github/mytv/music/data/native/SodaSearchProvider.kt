@@ -22,7 +22,8 @@ private const val SODA_IMAGE_BASE = "https://p3-luna.douyinpic.com/img/"
 private const val SODA_DEFAULT_SIGNER_URL = "https://signer.lingchuanbio.com/sign"
 private const val SODA_DEFAULT_SIGNER_TOKEN = "b356ad402bc31ee9e5a99cfdbf41eaa39961a562251c3359"
 
-class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = DesktopSettingsStore()) : BaseNativeProvider(
+class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = DesktopSettingsStore())
+    private val qrLoginManager = SodaQrLoginManager() : BaseNativeProvider(
     ProviderInfo(
         id = "soda", name = "汽水音乐", search = true, download = true,
         searchPlaylist = true, recommendedPlaylists = true, playlistSongs = true, loginRequired = false,
@@ -559,4 +560,8 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
         }
         return target.toUri().toString()
     }
+    suspend fun createQrLogin(): SodaQrCreated = qrLoginManager.create()
+    suspend fun checkQrLogin(sessionId: String): SodaQrStatus = qrLoginManager.check(sessionId)
+    fun cancelQrLogin(sessionId: String) = qrLoginManager.cancel(sessionId)
+
 }
