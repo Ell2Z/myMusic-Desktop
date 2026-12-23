@@ -28,12 +28,25 @@ class DesktopMusicRepository {
  private fun cookieFor(source: String): String = if (source == "soda") settingsStore.load().sodaCookie else ""
  private val fivesingFallback = FivesingSearchProvider()
  private val scriptSources = ScriptSourceManager()
+ private var allProviders: List<com.github.mytv.music.data.native.NativeProvider> = emptyList()
  private var providers: List<com.github.mytv.music.data.native.NativeProvider> = emptyList()
  init { reloadScriptProviders() }
+ @Synchronized
  fun reloadScriptProviders() {
-  providers = listOf(NetEaseSearchProvider(), QQSearchProvider(), KuwoSearchProvider(), KugouSearchProvider(), MiguSearchProvider(), SodaSearchProvider(settingsStore), fivesingFallback, BilibiliProvider()) + scriptSources.loadProviders()
+  allProviders = listOf(NetEaseSearchProvider(), QQSearchProvider(), KuwoSearchProvider(), KugouSearchProvider(), MiguSearchProvider(), SodaSearchProvider(settingsStore), fivesingFallback, BilibiliProvider()) + scriptSources.loadProviders()
+  val disabled = settingsStore.load().disabledProviderIds.toSet()
+  providers = allProviders.filter { it.info.id !in disabled }
  }
  suspend fun providers():List<ProviderInfo> = providers.map{it.info}
+ suspend fun allProviders():List<ProviderInfo> = allProviders.map{it.info}
+ fun setProviderEnabled(id: String, enabled: Boolean) {
+  require(allProviders.any { it.info.id == id }) { "找不到音源：$id" }
+  val current = settingsStore.load()
+  val disabled = current.disabledProviderIds.toMutableSet()
+  if (enabled) disabled.remove(id) else disabled.add(id)
+  settingsStore.save(current.copy(disabledProviderIds = disabled.toList().sorted()))
+  reloadScriptProviders()
+ }
  suspend fun playUrl(song:Song):String {
   val provider=providers.firstOrNull{it.info.id==song.source}?:error("找不到歌曲所属音源："+song.source)
   return provider.downloadUrl(cookie=cookieFor(provider.info.id),song=song,quality=com.github.mytv.music.data.native.AudioQuality.Auto)
