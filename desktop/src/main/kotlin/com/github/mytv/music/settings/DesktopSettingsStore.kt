@@ -17,6 +17,8 @@ data class DesktopAppSettings(
     val sodaNodePath: String = "",
     val sodaUseLocalSigner: Boolean = false,
     val sodaSignerDeviceId: String = "",
+    /** Built-in and script providers disabled by the user. Empty means all enabled. */
+    val disabledProviderIds: List<String> = emptyList(),
 )
 
 class DesktopSettingsStore(
