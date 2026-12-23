@@ -61,7 +61,7 @@ class SodaQrLoginManager {
         )
         val body = query(params)
         val url = "https://api.qishui.com/passport/web/check_qrconnect/?"+query(commonParams(s.deviceId,s.installId,s.msToken))
-        val response = NativeHttp.postForm(url, body = emptyMap(), headers = mapOf(
+        val response = NativeHttp.postForm(url, form = params, headers = mapOf(
             "Accept" to "application/json, text/javascript",
             "Content-Type" to "application/x-www-form-urlencoded"
         ), cookie = s.cookie, userAgent = "LunaPC/3.0.0(290101097)")
