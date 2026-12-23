@@ -43,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.ButtonDefaults
@@ -203,6 +204,8 @@ private fun MusicHome() {
     var sodaUseLocalSigner by remember { mutableStateOf(settingsStore.load().sodaUseLocalSigner) }
     val sourceManager = remember { ScriptSourceManager() }
     var sourceFiles by remember { mutableStateOf(sourceManager.listScripts()) }
+    var providerInfos by remember { mutableStateOf<List<com.github.mytv.music.data.ProviderInfo>>(emptyList()) }
+    var disabledProviderIds by remember { mutableStateOf(settingsStore.load().disabledProviderIds.toSet()) }
     var editingSourceId by remember { mutableStateOf("") }
     var sourceEditor by remember { mutableStateOf("") }
     var sourceMessage by remember { mutableStateOf("音源脚本保存在用户目录中，可独立备份和迁移。") }
@@ -232,7 +235,7 @@ private fun MusicHome() {
         try { recommendedGroups = repository.recommendedPlaylists() }
         finally { loadingRecommendations = false }
     }
-    LaunchedEffect(repository) { loadRecommendations() }
+    LaunchedEffect(repository) { providerInfos = repository.allProviders(); loadRecommendations() }
     LaunchedEffect(sodaQrSessionId) {
         val sessionId = sodaQrSessionId
         if (sessionId.isNotBlank()) {
@@ -534,6 +537,42 @@ private fun MusicHome() {
                                   }
                              }
                              if (activeTab == "sources") {
+                                Text("内置音源", style = MaterialTheme.typography.titleLarge)
+                                Text("可以单独启用或停用程序自带的音源；停用后不会参与搜索、推荐歌单或自动换源。", color = mutedText, style = MaterialTheme.typography.bodySmall)
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                                    providerInfos.filter { it.id != "fivesing" }.forEach { provider ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(cardBackground).padding(horizontal = 14.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text(provider.name, style = MaterialTheme.typography.bodyLarge)
+                                                Text(
+                                                    listOfNotNull(
+                                                        if (provider.search) "歌曲搜索" else null,
+                                                        if (provider.searchPlaylist) "歌单搜索" else null,
+                                                        if (provider.recommendedPlaylists) "推荐歌单" else null,
+                                                        if (provider.download) "播放" else null
+                                                    ).joinToString(" · ").ifBlank { "暂无可用功能" },
+                                                    color = mutedText, style = MaterialTheme.typography.labelSmall
+                                                )
+                                            }
+                                            Switch(
+                                                checked = provider.id !in disabledProviderIds,
+                                                onCheckedChange = { enabled ->
+                                                    runCatching {
+                                                        repository.setProviderEnabled(provider.id, enabled)
+                                                        disabledProviderIds = if (enabled) disabledProviderIds - provider.id else disabledProviderIds + provider.id
+                                                        providerInfos = repository.allProviders()
+                                                        sourceMessage = if (enabled) "已启用：${provider.name}" else "已停用：${provider.name}"
+                                                    }.onFailure { sourceMessage = "设置音源状态失败：${it.message}" }
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                                androidx.compose.material3.HorizontalDivider()
+                                Text("自定义脚本音源", style = MaterialTheme.typography.titleLarge)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(onClick = {
                                         val chooser = JFileChooser()
