@@ -23,7 +23,8 @@ private const val SODA_DEFAULT_SIGNER_URL = "https://signer.lingchuanbio.com/sig
 private const val SODA_DEFAULT_SIGNER_TOKEN = "b356ad402bc31ee9e5a99cfdbf41eaa39961a562251c3359"
 
 class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = DesktopSettingsStore())
-    private val qrLoginManager = SodaQrLoginManager() : BaseNativeProvider(
+    private val qrLoginManager = SodaQrLoginManager()
+    @Volatile private var signerDeviceId: String = settingsStore.load().sodaSignerDeviceId : BaseNativeProvider(
     ProviderInfo(
         id = "soda", name = "汽水音乐", search = true, download = true,
         searchPlaylist = true, recommendedPlaylists = true, playlistSongs = true, loginRequired = false,
@@ -379,7 +380,12 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
         if (additions.isNotEmpty()) {
             signedUrl += (if (signedUrl.contains("?")) "&" else "?") + additions.joinToString("&")
         }
-        return SignedSodaRequest(signedUrl, signedHeaders, root.str("device_id"))
+        val returnedDeviceId = root.str("device_id").ifBlank { signerDeviceId }
+        if (returnedDeviceId.isNotBlank() && returnedDeviceId != signerDeviceId) {
+            signerDeviceId = returnedDeviceId
+            settingsStore.save(settings.copy(sodaSignerDeviceId = returnedDeviceId))
+        }
+        return SignedSodaRequest(signedUrl, signedHeaders, returnedDeviceId)
     }
 
     private suspend fun signedPcPlayerInfo(trackId: String, cookie: String): String {
