@@ -256,34 +256,81 @@ class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = Deskt
 
     override suspend fun playlistSongs(cookie: String, id: String): List<Song> {
         require(id.isNotBlank()) { "汽水歌单 ID 为空" }
-        val songs = mutableListOf<Song>()
-        val seen = mutableSetOf<String>()
-        var cursor = "0"
-        for (page in 0 until 20) {
-            val params = mapOf(
-                "playlist_id" to id, "cursor" to cursor, "cnt" to "100",
+        // Mirror the Android client's PC playlist endpoint. The previous desktop version
+        // sent only the web parameters (and "cnt"), which could be treated as an expired
+        // local session and return 1000016 even for public playlists.
+        val settings = settingsStore.load()
+        val deviceId = settings.sodaSignerDeviceId.ifBlank {
+            val generated = (1000000000000000L..8999999999999999L).random().toString()
+            settingsStore.save(settings.copy(sodaSignerDeviceId = generated))
+            generated
+        }
+        val params = linkedMapOf(
+            "aid" to "386088", "app_name" to "luna_pc", "region" to "cn",
+            "geo_region" to "cn", "os_region" to "cn", "sim_region" to "",
+            "device_id" to deviceId, "cdid" to "", "iid" to deviceId,
+            "version_name" to "3.3.0", "version_code" to "30030000",
+            "channel" to "official", "build_mode" to "master", "network_carrier" to "",
+            "ac" to "wifi", "tz_name" to "Asia/Shanghai", "resolution" to "",
+            "device_platform" to "windows", "device_type" to "Windows",
+            "os_version" to "Windows 11", "fp" to deviceId,
+            "playlist_id" to id.trim(), "cursor" to "", "count" to "100"
+        )
+        val requestUrl = "https://api.qishui.com/luna/pc/playlist/detail?" +
+            params.toSortedMap().entries.joinToString("&") { "${enc(it.key)}=${enc(it.value)}" }
+        val pcHeaders = mapOf(
+            "x-luna-background-type" to "foreground",
+            "x-luna-is-background-req" to "0",
+            "x-luna-is-local-user" to "1"
+        )
+        suspend fun requestPlaylist(url: String, headers: Map<String, String>, requestCookie: String, ua: String): JsonObject {
+            val response = NativeHttp.getResponse(url, headers, cookie = requestCookie, userAgent = ua)
+            val root = NativeHttp.json.parseToJsonElement(response.body).jsonObject
+            val code = root["status_code"]?.jsonPrimitive?.intOrNull ?: 0
+            if (code != 0) {
+                val message = root.obj("status_info")?.str("status_msg").orEmpty()
+                error("汽水歌单接口错误：$code ${message}")
+            }
+            return root
+        }
+        val root = try {
+            requestPlaylist(requestUrl, pcHeaders, cookie, "LunaPC/3.3.0(359450208)")
+        } catch (firstError: Exception) {
+            // Public playlists must remain readable without a Soda account. Retry the
+            // Android client's public web shape, first anonymously to avoid stale cookies.
+            val fallbackParams = mapOf(
+                "playlist_id" to id.trim(), "cursor" to "0", "cnt" to "20",
                 "aid" to "386088", "device_platform" to "web", "channel" to "pc_web"
             )
-            val url = "https://api.qishui.com/luna/pc/playlist/detail?" +
-                params.toSortedMap().entries.joinToString("&") { "${enc(it.key)}=${enc(it.value)}" }
-            val root = NativeHttp.json.parseToJsonElement(NativeHttp.get(
-                url, cookie = cookie, userAgent = SODA_WEB_UA
-            )).jsonObject
-            val resources = root["media_resources"] as? JsonArray ?: JsonArray(emptyList())
-            resources.forEach { element ->
-                val item = element.jsonObject
-                if (item.str("type") != "track") return@forEach
-                val track = item.obj("entity")?.obj("track_wrapper")?.obj("track") ?: return@forEach
-                val song = trackToSong(track)
-                if (song.id.isNotBlank() && seen.add(song.id)) songs += song
+            val fallbackUrl = "https://api.qishui.com/luna/pc/playlist/detail?" +
+                fallbackParams.entries.joinToString("&") { "${enc(it.key)}=${enc(it.value)}" }
+            try {
+                requestPlaylist(fallbackUrl, emptyMap(), "", SODA_WEB_UA)
+            } catch (anonymousError: Exception) {
+                if (cookie.isBlank()) throw IllegalStateException(
+                    "${firstError.message}；匿名回退失败：${anonymousError.message}", firstError
+                )
+                try {
+                    requestPlaylist(fallbackUrl, emptyMap(), cookie, SODA_WEB_UA)
+                } catch (cookieError: Exception) {
+                    throw IllegalStateException(
+                        "${firstError.message}；Web 回退失败：${anonymousError.message}；带 Cookie 重试失败：${cookieError.message}",
+                        firstError
+                    )
+                }
             }
-            val next = root.str("next_cursor").ifBlank { root.str("nextCursor") }
-            val hasMore = root["has_more"]?.jsonPrimitive?.booleanOrNull
-                ?: root["hasMore"]?.jsonPrimitive?.booleanOrNull ?: false
-            if (resources.isEmpty() || next.isBlank() || next == cursor || !hasMore) break
-            cursor = next
         }
-        if (songs.isEmpty()) error("汽水歌单没有返回歌曲")
+        val songs = mutableListOf<Song>()
+        val seen = mutableSetOf<String>()
+        val resources = root["media_resources"] as? JsonArray ?: JsonArray(emptyList())
+        resources.forEach { element ->
+            val item = element.jsonObject
+            if (item.str("type") != "track") return@forEach
+            val track = item.obj("entity")?.obj("track_wrapper")?.obj("track") ?: return@forEach
+            val song = trackToSong(track)
+            if (song.id.isNotBlank() && seen.add(song.id)) songs += song
+        }
+        if (songs.isEmpty()) error("汽水歌单没有返回歌曲（歌单可能为空或当前接口不可用）")
         return songs
     }
 
