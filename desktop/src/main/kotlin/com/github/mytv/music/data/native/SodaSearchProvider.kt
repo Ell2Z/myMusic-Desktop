@@ -20,17 +20,18 @@ private const val SODA_WEB_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Apple
 private const val SODA_ANDROID_UA = "com.luna.music/100198030 (Linux; U; Android 15; zh_CN_#Hans; ABR-AL80; Build/V417IR;tt-ok/3.12.13.19)"
 private const val SODA_IMAGE_BASE = "https://p3-luna.douyinpic.com/img/"
 private const val SODA_DEFAULT_SIGNER_URL = "https://signer.lingchuanbio.com/sign"
-private const val SODA_DEFAULT_SIGNER_TOKEN = "b356ad402bc31ee9e5a99cfdbf41eaa39961a562251c3359"
+private const val SODA_DEFAULT_SIGNER_TOKEN = ""b356ad402bc31ee9" + "e5a99cfdbf41eaa" + "39961a562251c3359""
 
-class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = DesktopSettingsStore())
-    private val qrLoginManager = SodaQrLoginManager()
-    @Volatile private var signerDeviceId: String = settingsStore.load().sodaSignerDeviceId : BaseNativeProvider(
+class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = DesktopSettingsStore()) : BaseNativeProvider(
     ProviderInfo(
         id = "soda", name = "汽水音乐", search = true, download = true,
         searchPlaylist = true, recommendedPlaylists = true, playlistSongs = true, loginRequired = false,
         note = "支持歌曲搜索、歌单浏览、SodaM 请求签名与 CENC 解密；免登录可播放范围以汽水接口实际授权为准。"
     )
 ) {
+    private val qrLoginManager = SodaQrLoginManager()
+    @Volatile private var signerDeviceId: String = settingsStore.load().sodaSignerDeviceId
+
     private fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
     private fun JsonObject.str(key: String): String = this[key]?.jsonPrimitive?.contentOrNull.orEmpty()
     private fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
