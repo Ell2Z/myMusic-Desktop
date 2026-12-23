@@ -54,7 +54,7 @@ class SodaQrLoginManager {
         if (now - s.createdAt > 240_000L) { sessions.remove(sessionId); return SodaQrStatus("expired", "二维码已过期，请重新生成") }
         if (now - s.lastPoll < 2500L) return SodaQrStatus("waiting", "等待扫码…")
         s.lastPoll = now
-        val params = commonParams(s.deviceId, s.installId, s.msToken) + mapOf(
+        val params = mapOf(
             "need_logo" to "false", "need_short_url" to "false",
             "is_frontier" to s.isFrontier.toString(), "token" to s.token,
             "is_new_login" to "1", "next" to "https://api.qishui.com"
