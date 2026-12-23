@@ -1,6 +1,14 @@
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.PlaylistPlay
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -87,23 +95,15 @@ private fun SodaQrCode(content: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun NavGlyph(kind: String, tint: Color) {
-    Canvas(Modifier.size(19.dp)) {
-        val s = size.minDimension
-        val stroke = s * 0.095f
-        when (kind) {
-            "home" -> {
-                val roof = Path().apply { moveTo(s*.12f,s*.48f); lineTo(s*.5f,s*.14f); lineTo(s*.88f,s*.48f) }
-                drawPath(roof,tint,style=androidx.compose.ui.graphics.drawscope.Stroke(stroke,cap=StrokeCap.Round))
-                drawRoundRect(tint,Offset(s*.22f,s*.45f),Size(s*.56f,s*.43f),CornerRadius(s*.05f))
-                drawRect(Color(0xFF111318),Offset(s*.43f,s*.62f),Size(s*.14f,s*.26f))
-            }
-            "search" -> { drawCircle(tint,s*.29f,Offset(s*.42f,s*.42f),style=androidx.compose.ui.graphics.drawscope.Stroke(stroke)); drawLine(tint,Offset(s*.63f,s*.63f),Offset(s*.9f,s*.9f),stroke,cap=StrokeCap.Round) }
-            "music" -> { drawLine(tint,Offset(s*.63f,s*.18f),Offset(s*.63f,s*.72f),stroke,cap=StrokeCap.Round); drawLine(tint,Offset(s*.63f,s*.2f),Offset(s*.88f,s*.27f),stroke,cap=StrokeCap.Round); drawCircle(tint,s*.16f,Offset(s*.37f,s*.76f)); drawCircle(tint,s*.16f,Offset(s*.73f,s*.68f)) }
-            "queue" -> for (i in 0..2) { val y=s*(.27f+i*.25f); drawLine(tint,Offset(s*.18f,y),Offset(s*.82f,y),stroke,cap=StrokeCap.Round) }
-            "sources" -> for (i in 0..2) { val y=s*(.25f+i*.25f); drawLine(tint,Offset(s*.16f,y),Offset(s*.84f,y),stroke,cap=StrokeCap.Round); drawCircle(tint,s*.09f,Offset(s*(if(i==1).65f else .36f),y)) }
-            else -> { drawCircle(tint,s*.27f,Offset(s*.5f,s*.5f),style=androidx.compose.ui.graphics.drawscope.Stroke(stroke)); drawCircle(tint,s*.09f,Offset(s*.5f,s*.5f)); for(i in 0..7){ val a=i*Math.PI/4; val x=kotlin.math.cos(a).toFloat(); val y=kotlin.math.sin(a).toFloat(); drawLine(tint,Offset(s*(.5f+x*.31f),s*(.5f+y*.31f)),Offset(s*(.5f+x*.46f),s*(.5f+y*.46f)),stroke,cap=StrokeCap.Round) } }
-        }
+    val image = when (kind) {
+        "home" -> Icons.Outlined.Home
+        "search" -> Icons.Outlined.Search
+        "music" -> Icons.Outlined.MusicNote
+        "queue" -> Icons.Outlined.PlaylistPlay
+        "sources" -> Icons.Outlined.Tune
+        else -> Icons.Outlined.Settings
     }
+    Icon(imageVector = image, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
 }
 
 @Composable
@@ -540,7 +540,7 @@ private fun MusicHome() {
                                 Text("内置音源", style = MaterialTheme.typography.titleLarge)
                                 Text("可以单独启用或停用程序自带的音源；停用后不会参与搜索、推荐歌单或自动换源。", color = mutedText, style = MaterialTheme.typography.bodySmall)
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-                                    providerInfos.filter { it.id != "fivesing" }.forEach { provider ->
+                                    providerInfos.forEach { provider ->
                                         Row(
                                             modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(cardBackground).padding(horizontal = 14.dp, vertical = 8.dp),
                                             verticalAlignment = Alignment.CenterVertically
