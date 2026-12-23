@@ -38,7 +38,7 @@ class DesktopMusicRepository {
   providers = allProviders.filter { it.info.id !in disabled }
  }
  suspend fun providers():List<ProviderInfo> = providers.map{it.info}
- suspend fun allProviders():List<ProviderInfo> = allProviders.map{it.info}
+ fun allProviders():List<ProviderInfo> = allProviders.map{it.info}
  fun setProviderEnabled(id: String, enabled: Boolean) {
   require(allProviders.any { it.info.id == id }) { "找不到音源：$id" }
   val current = settingsStore.load()
