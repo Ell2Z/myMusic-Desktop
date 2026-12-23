@@ -441,27 +441,27 @@ private fun MusicHome() {
                                  Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
                                      Text("汽水音乐账号", style = MaterialTheme.typography.titleLarge, color = if (darkMode) Color.White else Color(0xFF202127))
                                      Text("公开搜索和平台提供的试听流无需登录。默认使用 SodaM 提供的公共签名服务，无需安装汽水客户端；需要会员整曲时仍须提供有效的汽水登录 Cookie。签名请求只发送给当前配置的签名服务。", color = mutedText, style = MaterialTheme.typography.bodySmall)
-                                     OutlinedTextField(                                      Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                          Button(enabled = !creatingSodaQr && sodaQrSessionId.isBlank(), onClick = {
-                                              creatingSodaQr = true
-                                              scope.launch {
-                                                  try {
-                                                      val qr = repository.createSodaQrLogin()
-                                                      sodaQrSessionId = qr.sessionId; sodaQrContent = qr.scanUrl
-                                                      sodaQrStatus = "请使用汽水音乐 App 扫描二维码，并在手机上确认。"
-                                                  } catch (error: Exception) {
-                                                      sodaQrStatus = "二维码生成失败：" + (error.message ?: "未知错误")
-                                                  } finally { creatingSodaQr = false }
-                                              }
-                                          }) { Text(if (creatingSodaQr) "正在生成…" else "扫码登录汽水音乐") }
-                                          if (sodaQrSessionId.isNotBlank()) Button(onClick = {
-                                              repository.cancelSodaQrLogin(sodaQrSessionId)
-                                              sodaQrSessionId = ""; sodaQrContent = ""; sodaQrStatus = "已取消扫码登录"
-                                          }) { Text("取消") }
-                                      }
-                                      if (sodaQrContent.isNotBlank()) SodaQrCode(sodaQrContent, Modifier.size(190.dp))
-                                      if (sodaQrStatus.isNotBlank()) Text(sodaQrStatus, color = mutedText, style = MaterialTheme.typography.bodySmall)
-
+                                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                         Button(enabled = !creatingSodaQr && sodaQrSessionId.isBlank(), onClick = {
+                                             creatingSodaQr = true
+                                             scope.launch {
+                                                 try {
+                                                     val qr = repository.createSodaQrLogin()
+                                                     sodaQrSessionId = qr.sessionId; sodaQrContent = qr.scanUrl
+                                                     sodaQrStatus = "请使用汽水音乐 App 扫描二维码，并在手机上确认。"
+                                                 } catch (error: Exception) {
+                                                     sodaQrStatus = "二维码生成失败：" + (error.message ?: "未知错误")
+                                                 } finally { creatingSodaQr = false }
+                                             }
+                                         }) { Text(if (creatingSodaQr) "正在生成…" else "扫码登录汽水音乐") }
+                                         if (sodaQrSessionId.isNotBlank()) Button(onClick = {
+                                             repository.cancelSodaQrLogin(sodaQrSessionId)
+                                             sodaQrSessionId = ""; sodaQrContent = ""; sodaQrStatus = "已取消扫码登录"
+                                         }) { Text("取消") }
+                                     }
+                                     if (sodaQrContent.isNotBlank()) SodaQrCode(sodaQrContent, Modifier.size(190.dp))
+                                     if (sodaQrStatus.isNotBlank()) Text(sodaQrStatus, color = mutedText, style = MaterialTheme.typography.bodySmall)
+                                     OutlinedTextField(
                                          value = sodaCookie, onValueChange = { sodaCookie = it },
                                          label = { Text("汽水音乐 Cookie") }, modifier = Modifier.fillMaxWidth(),
                                          minLines = 2
