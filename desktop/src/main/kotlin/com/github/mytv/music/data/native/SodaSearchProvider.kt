@@ -20,7 +20,7 @@ private const val SODA_WEB_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Apple
 private const val SODA_ANDROID_UA = "com.luna.music/100198030 (Linux; U; Android 15; zh_CN_#Hans; ABR-AL80; Build/V417IR;tt-ok/3.12.13.19)"
 private const val SODA_IMAGE_BASE = "https://p3-luna.douyinpic.com/img/"
 private const val SODA_DEFAULT_SIGNER_URL = "https://signer.lingchuanbio.com/sign"
-private const val SODA_DEFAULT_SIGNER_TOKEN = ""b356ad402bc31ee9" + "e5a99cfdbf41eaa" + "39961a562251c3359""
+private const val SODA_DEFAULT_SIGNER_TOKEN = "b356ad402bc31ee9" + "e5a99cfdbf41eaa" + "39961a562251c3359"
 
 class SodaSearchProvider(private val settingsStore: DesktopSettingsStore = DesktopSettingsStore()) : BaseNativeProvider(
     ProviderInfo(
